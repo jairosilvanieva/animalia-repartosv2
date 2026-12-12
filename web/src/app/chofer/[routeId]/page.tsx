@@ -103,7 +103,7 @@ export default function DriverPage() {
       {open.map((stop) => {
         const paid = stop.payment_status === "cobrado";
         return (
-          <article key={stop.id} className="grid gap-3 rounded-xl border border-line bg-panel p-4">
+          <article key={stop.id} className="grid gap-3 rounded-2xl border-2 border-line bg-panel p-4 first-of-type:border-info">
             <div className="flex items-start gap-3">
               <span className="grid size-8 shrink-0 place-items-center rounded-full bg-panel-2 text-sm font-bold">{stop.stop_order}</span>
               <div className="min-w-0 flex-1">

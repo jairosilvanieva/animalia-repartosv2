@@ -86,16 +86,16 @@ export default function UsersPage() {
       </div>
       {message && !form && <p className="text-sm text-brand">{message}</p>}
 
-      <div className="overflow-x-auto rounded-xl border border-line bg-panel">
-        <table className="w-full min-w-[640px] border-collapse text-[13px]">
+      <div className="overflow-x-auto">
+        <table className="data-table w-full min-w-[640px] text-[13px]">
           <thead>
-            <tr className="border-b border-line bg-panel-2 text-left text-[11px] tracking-wider text-muted uppercase">
+            <tr className="text-left text-[11px] tracking-wider uppercase">
               {["Nombre", "Email", "Rol", "Estado", ""].map((column) => <th key={column} className="px-3 py-2.5 font-semibold">{column}</th>)}
             </tr>
           </thead>
           <tbody>
             {users?.map((user) => (
-              <tr key={user.id} className={cn("border-b border-line last:border-b-0", !user.active && "opacity-55")}>
+              <tr key={user.id} className={cn(!user.active && "opacity-55")}>
                 <td className="px-3 py-2.5 font-semibold">{user.name}</td>
                 <td className="px-3 py-2.5 text-ink-2">{user.email}</td>
                 <td className="px-3 py-2.5">{ROLES[user.role]}{user.store_id ? ` · ${STORES.find((s) => s.id === user.store_id)?.name}` : ""}</td>

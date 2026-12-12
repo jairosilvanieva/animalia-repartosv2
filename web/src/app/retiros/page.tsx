@@ -118,10 +118,10 @@ export default function PickupsPage() {
         <div className="rounded-xl border border-brand/30 bg-brand/10 px-4 py-3 text-sm" role="status">{message}</div>
       )}
 
-      <div className="overflow-x-auto rounded-xl border border-line bg-panel">
-        <table className="w-full min-w-[1100px] border-collapse text-[13px]">
+      <div className="overflow-x-auto">
+        <table className="data-table w-full min-w-[1100px] text-[13px]">
           <thead>
-            <tr className="border-b border-line bg-panel-2 text-left text-[11px] tracking-wider text-muted uppercase">
+            <tr className="text-left text-[11px] tracking-wider uppercase">
               {COLUMNS.map((column, index) => (
                 <th key={index} className={cn("px-2.5 py-2.5 font-semibold whitespace-nowrap", (column === "Valor" || column === "A cobrar") && "text-right", column === "Productos" && "w-full")}>
                   {column}
@@ -139,9 +139,9 @@ export default function PickupsPage() {
                   key={order.id}
                   onClick={() => open(order)}
                   className={cn(
-                    "cursor-pointer border-b border-l-[3px] border-line border-l-transparent last:border-b-0 hover:bg-panel-2",
-                    order.status === "faltan_productos" && "border-l-faltan",
-                    done && "border-l-ok",
+                    "cursor-pointer",
+                    order.status === "faltan_productos" && "[--edge:var(--color-faltan)]",
+                    done && "[--edge:var(--color-ok)]",
                   )}
                 >
                   <td className="px-2.5 py-2.5 tabular-nums">{shortDate(order.scheduled_delivery_date)}</td>

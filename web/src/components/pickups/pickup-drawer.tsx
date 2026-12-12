@@ -153,7 +153,7 @@ export function PickupDrawer({ order, onClose, onSaved }: { order: Order; onClos
               <input className="field-input" type="number" step="0.01" value={form.total} onChange={(e) => set("total", Number(e.target.value))} />
             </label>
             <label className="flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" className="size-4 accent-brand" checked={form.paid} onChange={(e) => set("paid", e.target.checked)} />
+              <input type="checkbox" className="size-4 accent-pink" checked={form.paid} onChange={(e) => set("paid", e.target.checked)} />
               Ya está pagado
             </label>
           </section>

@@ -267,7 +267,7 @@ export function ManualOrderForm({ pickup = false }: { pickup?: boolean }) {
               </select>
             </label>
             <label className="flex items-center gap-2 font-medium">
-              <input type="checkbox" className="size-4 accent-brand" checked={form.pagado} onChange={(e) => set("pagado", e.target.checked)} />
+              <input type="checkbox" className="size-4 accent-pink" checked={form.pagado} onChange={(e) => set("pagado", e.target.checked)} />
               Pagado
             </label>
             <label className="label md:col-span-3">

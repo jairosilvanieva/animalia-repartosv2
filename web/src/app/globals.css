@@ -3,21 +3,25 @@
 @import "@ui-sdk/core/web.css" layer(components);
 
 /* Paleta de Animalia. Cambiando estos valores cambia toda la app. */
-@theme {
-  --color-bg: #0b0d12;
-  --color-panel: #12151c;
-  --color-panel-2: #181c25;
-  --color-line: #262b36;
-  --color-ink: #eef0f4;
-  --color-ink-2: #c3c8d2;
-  --color-muted: #858c9b;
-  --color-brand: #e4252f;
-  --color-brand-dark: #b9131c;
-  --color-ok: #22c55e;
-  --color-warn: #f59e0b;
-  --color-info: #38bdf8;
-  --color-faltan: #a78bfa;
-  --font-sans: var(--font-inter), system-ui, sans-serif;
+@theme static {
+  --color-bg: #0d0a24;
+  --color-panel: #17133a;
+  --color-panel-2: #221d52;
+  --color-line: #353072;
+  --color-ink: #f5f3ff;
+  --color-ink-2: #d3ccff;
+  --color-muted: #a9a3d6;
+  --color-brand: #e5173f;
+  --color-brand-dark: #b80f31;
+  --color-ok: #2be39b;
+  --color-warn: #ffb81c;
+  --color-info: #2fd3e8;
+  --color-faltan: #b5a9ff;
+  --color-violet: #8b7cff;
+  --color-pink: #ff3d8b;
+  --color-orange: #ff8a4c;
+  --font-sans: var(--font-manrope), system-ui, sans-serif;
+  --font-display: var(--font-sora), var(--font-manrope), system-ui, sans-serif;
 }
 
 /* Tokens de ui-sdk derivados de la paleta. */
@@ -33,7 +37,7 @@
   --ui-primary-foreground: #fff;
   --ui-ring: var(--color-brand);
   --ui-ring-border: var(--color-brand);
-  --ui-radius: 8px;
+  --ui-radius: 12px;
   --ui-font-sans: var(--font-sans);
 }
 
@@ -52,10 +56,10 @@ body {
   .field-input {
     width: 100%;
     border: 1px solid var(--color-line);
-    border-radius: 8px;
-    background: var(--color-panel-2);
+    border-radius: 12px;
+    background: var(--color-bg);
     color: var(--color-ink);
-    padding: 8px 10px;
+    padding: 9px 12px;
     outline: none;
   }
   .field-input:focus { border-color: var(--color-brand); }
@@ -65,7 +69,7 @@ body {
     justify-content: center;
     gap: 6px;
     border: 1px solid transparent;
-    border-radius: 8px;
+    border-radius: 12px;
     background: var(--color-brand);
     color: #fff;
     padding: 8px 14px;
@@ -77,6 +81,22 @@ body {
   .btn-ghost { background: var(--color-panel-2); border-color: var(--color-line); color: var(--color-ink); }
   .btn-ghost:hover:not(:disabled) { background: var(--color-line); }
   .label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--color-muted); }
+}
+
+h1, h2 { font-family: var(--font-display); }
+
+/* Tablas de datos: cada fila es una tarjeta. --edge pinta la barra lateral y --row el fondo. */
+@layer components {
+  .data-table { border-collapse: separate; border-spacing: 0 8px; }
+  .data-table thead th { color: var(--color-muted); font-weight: 800; }
+  .data-table tbody td {
+    background: var(--row, var(--color-panel));
+    border-block: 1px solid var(--color-line);
+  }
+  .data-table tbody td:first-child { border-left: 1px solid var(--color-line); border-radius: 14px 0 0 14px; box-shadow: inset 6px 0 0 var(--edge, transparent); }
+  .data-table tbody td:last-child { border-right: 1px solid var(--color-line); border-radius: 0 14px 14px 0; }
+  .data-table tbody td:only-child { border-radius: 14px; }
+  .data-table tbody tr.cursor-pointer:hover td { background: var(--color-panel-2); }
 }
 
 /* Ticket térmico 80 mm */
@@ -91,6 +111,7 @@ body {
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
+.ticket h1, .ticket h2 { font-family: inherit; }
 .ticket h1 { text-align: center; font-size: 12pt; margin-bottom: 4px; }
 .ticket h2 { margin-top: 3px; }
 @page { size: 80mm auto; margin: 2mm; }
@@ -98,3 +119,28 @@ body {
   body { background: #fff; }
   .ticket { width: 100%; margin: 0; padding: 0; }
 }
+
+/* Filtros de estado: botones redondos, cada uno con su color. Sin capa para ganarle a ui-sdk. */
+[data-slot="tabs-list"] { display: flex; flex-wrap: wrap; gap: 6px; border: 0; background: transparent; box-shadow: none; padding: 0; height: auto; }
+[data-slot="tabs-list"] > :not([role="tab"]) { display: none; }
+[data-slot="tabs-list"] > [role="tab"] {
+  --chip: var(--color-violet);
+  border: 1px solid var(--chip);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-ink);
+  padding: 7px 14px;
+  font-weight: 800;
+  box-shadow: none;
+  height: auto;
+}
+[data-slot="tabs-list"] > [role="tab"]:nth-of-type(2) { --chip: var(--color-warn); }
+[data-slot="tabs-list"] > [role="tab"]:nth-of-type(3) { --chip: var(--color-info); }
+[data-slot="tabs-list"] > [role="tab"]:nth-of-type(3):last-of-type,
+[data-slot="tabs-list"] > [role="tab"]:nth-of-type(4) { --chip: var(--color-ok); }
+[data-slot="tabs-list"] > [role="tab"][aria-selected="true"] { background: var(--chip); color: var(--color-bg); }
+[data-slot="tabs-list"] > [role="tab"]::after { display: none; }
+
+/* "Pasado a sistema" en verde. */
+[data-slot="checkbox"][data-checked], [data-slot="checkbox"][data-checked]::before, [data-slot="checkbox-indicator"] { background: var(--color-ok); border-color: var(--color-ok); color: var(--color-bg); }
+:root { --ui-checkbox-checked: var(--color-ok); }
