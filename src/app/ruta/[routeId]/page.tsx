@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowDown, ArrowUp, Check, Map, Printer, X } from "lucide-react";
+import { Check, Map, Printer, X } from "lucide-react";
+import { SortableStop, SortableStops } from "@/components/routes/sortable-stops";
 import { api, ApiError, type Order } from "@/lib/api";
 import { mapsUrl, money, shortDate, STATUSES, timeText, whatsappUrl } from "@/lib/orders";
 import { dateTime, directionsUrl, OPEN_STOP, wazeUrl, type RouteDetail, type Stop } from "@/lib/routes";
@@ -16,9 +17,16 @@ export default function RoutePage() {
   const [route, setRoute] = useState<RouteDetail | null>(null);
   const [message, setMessage] = useState("");
 
+  // Mientras se arrastra no se refresca, para que la lista no salte debajo del mouse.
+  const dragging = useRef(false);
+  const version = useRef(0);
+
   const load = useCallback(async () => {
+    if (dragging.current) return;
+    const current = ++version.current;
     try {
-      setRoute(await api<RouteDetail>(`/routes/${routeId}`));
+      const data = await api<RouteDetail>(`/routes/${routeId}`);
+      if (current === version.current) setRoute(data);
     } catch (problem) {
       setMessage(problem instanceof ApiError ? problem.message : "Sin conexión con el servidor.");
     }
@@ -53,9 +61,17 @@ export default function RoutePage() {
   const needsSystem = (stop: Stop) => status !== "borrador" && stop.status === "entregado" && Boolean(stop.requires_system_entry) && !stop.facturado;
   const pending = stops.filter((stop) => stop.status === "entregado" && stop.requires_system_entry && !stop.facturado);
 
-  function move(index: number, direction: -1 | 1) {
-    const next = [...stops];
-    [next[index], next[index + direction]] = [next[index + direction], next[index]];
+  function startDrag() {
+    dragging.current = true;
+    version.current++;
+  }
+
+  function cancelDrag() {
+    dragging.current = false;
+  }
+
+  function reorder(next: Stop[]) {
+    dragging.current = false;
     setRoute({ ...route!, stops: next.map((stop, position) => ({ ...stop, stop_order: position + 1 })) });
     act(`/routes/${route!.id}/reorder`, "PATCH", { stop_ids: next.map((stop) => stop.id) });
   }
@@ -102,18 +118,13 @@ export default function RoutePage() {
         </section>
       )}
 
-      {stops.map((stop, index) => {
+      <SortableStops items={stops} onReorder={reorder} onDragStart={startDrag} onDragCancel={cancelDrag}>
+      {stops.map((stop) => {
         const paid = stop.payment_status === "cobrado";
         const badge = STATUSES[stop.status];
         return (
-          <article key={stop.id} className={cn("flex gap-3 rounded-xl border border-line bg-panel p-3", needsSystem(stop) && "border-warn bg-warn/5")}>
-            {reorderable && (
-              <div className="grid content-center gap-1">
-                <button type="button" className="btn btn-ghost p-1" disabled={index === 0} onClick={() => move(index, -1)} aria-label="Subir"><ArrowUp size={13} /></button>
-                <button type="button" className="btn btn-ghost p-1" disabled={index === stops.length - 1} onClick={() => move(index, 1)} aria-label="Bajar"><ArrowDown size={13} /></button>
-              </div>
-            )}
-            <span className="grid size-7 shrink-0 place-items-center rounded-full border border-line bg-panel-2 text-xs font-bold">{stop.stop_order}</span>
+          <SortableStop key={stop.id} id={stop.id} enabled={reorderable} className={cn("flex gap-3 rounded-xl border border-line bg-panel p-3", needsSystem(stop) && "border-warn bg-warn/5")}>
+            <span className="grid size-7 shrink-0 place-items-center self-center rounded-full border border-line bg-panel-2 text-xs font-bold">{stop.stop_order}</span>
             <div className="grid min-w-0 flex-1 gap-3 md:grid-cols-3 md:items-center xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_200px_400px]">
               <div>
                 <strong>{stop.customer_name}</strong>
@@ -163,9 +174,10 @@ export default function RoutePage() {
                 )}
               </div>
             </div>
-          </article>
+          </SortableStop>
         );
       })}
+      </SortableStops>
     </div>
   );
 }
