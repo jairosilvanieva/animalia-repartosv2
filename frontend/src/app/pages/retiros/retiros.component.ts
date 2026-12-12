@@ -53,6 +53,8 @@ const STORES = [
         </div>
       </div>
 
+      <p class="form-error" *ngIf="systemMessage()">{{ systemMessage() }}</p>
+
       <!-- TABLA -->
       <div class="table-wrap">
         <table class="grid-table">
@@ -68,15 +70,16 @@ const STORES = [
               <th class="num">Total</th>
               <th class="num">A cobrar</th>
               <th>Estado</th>
+              <th>Sistema</th>
               <th class="col-actions"></th>
             </tr>
           </thead>
           <tbody>
             <tr *ngIf="loading()">
-              <td colspan="10" class="empty">Cargando…</td>
+              <td colspan="11" class="empty">Cargando…</td>
             </tr>
             <tr *ngIf="!loading() && !orders().length">
-              <td colspan="10" class="empty">No hay retiros para los filtros seleccionados.</td>
+              <td colspan="11" class="empty">No hay retiros para los filtros seleccionados.</td>
             </tr>
             <tr
               *ngFor="let o of orders()"
@@ -110,6 +113,9 @@ const STORES = [
                 <span class="pill" [style.color]="statusColor(o.status)" [style.background]="statusBg(o.status)">
                   {{ statusLabel(o.status) }}
                 </span>
+              </td>
+              <td (click)="$event.stopPropagation()">
+                <input type="checkbox" class="system" [checked]="!!o.facturado" (click)="toggleSystem(o, $event)" title="Pasado a sistema" />
               </td>
               <td class="col-actions" (click)="$event.stopPropagation()">
                 <a class="action-btn" [href]="'/imprimir/pedido/' + o.id" target="_blank" title="Imprimir">🖨</a>
@@ -298,6 +304,7 @@ const STORES = [
     .qty { color: var(--rojo); font-weight: 600; margin-right: 4px; }
     .pay-paid { color: var(--st-entregado); }
     .pay-due { color: var(--naranja); }
+    .system { width: 16px; height: 16px; accent-color: var(--rojo); cursor: pointer; }
     .empty { color: var(--muted); padding: 32px; text-align: center; font-size: 13px; }
     .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid currentColor; }
 
@@ -393,6 +400,7 @@ export class RetirosComponent implements OnInit, OnDestroy {
   loading = signal(false);
   saving  = signal(false);
   saveError = signal('');
+  systemMessage = signal('');
   editing = signal<Order | null>(null);
   isNew   = false;
 
@@ -438,7 +446,22 @@ export class RetirosComponent implements OnInit, OnDestroy {
   setStatus(s: string)        { this.filters.status = s;    this.load(); }
 
   markRetirado(o: Order) {
-    this.api.updateOrder(o.id, { status: 'entregado' }).subscribe(() => this.load());
+    this.systemMessage.set('');
+    this.api.updateOrder(o.id, { status: 'entregado' }).subscribe({
+      next: () => this.load(),
+      // El servidor no deja retirar lo que no esta pasado a sistema.
+      error: (e) => this.systemMessage.set(`${o.customer_name}: ${e?.error?.error || 'No se pudo marcar como retirado.'}`),
+    });
+  }
+
+  toggleSystem(o: Order, event: Event) {
+    event.preventDefault(); // La casilla cambia cuando responde el servidor.
+    this.systemMessage.set('');
+    const request = o.facturado ? this.api.unmarkSystemEntry(o.id) : this.api.markSystemEntry(o.id);
+    request.subscribe({
+      next: () => this.load(),
+      error: (e) => this.systemMessage.set(e?.error?.error || 'No se pudo actualizar el sistema.'),
+    });
   }
 
   markPendiente(o: Order) {
