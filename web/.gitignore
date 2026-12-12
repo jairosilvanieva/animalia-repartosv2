@@ -4,3 +4,6 @@ next-env.d.ts
 *.tsbuildinfo
 .env*.local
 test-users.example.json
+
+# Originales pesados de las tarjetas; la app usa public/inicio
+public/tarjetas/
