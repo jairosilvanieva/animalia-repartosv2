@@ -26,6 +26,12 @@ export const env = {
     cajaSede: process.env.PANEL_CAJA_SEDE || 'Sarmiento',
     timeoutMs: Number(process.env.PANEL_TIMEOUT_MS || 2500)
   },
+  // API del sistema de ventas (solo productos). Sin usuario y clave no se actualiza la lista.
+  systemApi: {
+    baseUrl: (process.env.SYSTEM_API_URL || 'https://animalia.api.sharessoftware.cloud').replace(/\/$/, ''),
+    user: process.env.SYSTEM_API_USER || '',
+    password: process.env.SYSTEM_API_PASSWORD || ''
+  },
   // Integracion WhatsApp via Aoki (Reminder API Service).
   // Si falta apiKey o templateName, la notificacion se saltea (no rompe nada).
   aoki: {

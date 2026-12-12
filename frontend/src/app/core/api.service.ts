@@ -43,10 +43,27 @@ export interface Order {
 
 export interface OrderItem {
   id?: number;
+  product_id?: number | null;
+  product_code?: string | null;
   product_name: string;
   quantity?: number;
   unit_price?: number;
   total?: number;
+}
+
+export interface SystemProduct {
+  product_id: number;
+  product_code: string | null;
+  product_name: string;
+  unit_price: number;
+  exact: boolean;
+}
+
+export interface ProductsStatus {
+  total: number;
+  synced_at: string | null;
+  configured: boolean;
+  error: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -54,6 +71,18 @@ export class ApiService {
   private readonly baseUrl = environment.apiUrl;
 
   constructor(private http: HttpClient) {}
+
+  searchProducts(q: string) {
+    return this.http.get<SystemProduct[]>(`${this.baseUrl}/products/search`, { params: { q } });
+  }
+
+  productsStatus() {
+    return this.http.get<ProductsStatus>(`${this.baseUrl}/products/status`);
+  }
+
+  syncProducts() {
+    return this.http.post<ProductsStatus>(`${this.baseUrl}/products/sync`, {});
+  }
 
   listOrders(filters: Record<string, string> = {}) {
     let params = new HttpParams();

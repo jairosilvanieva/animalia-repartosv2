@@ -11,6 +11,8 @@ import chatRoutes from './routes/chat.routes.js';
 import userRoutes from './routes/users.routes.js';
 import reportRoutes from './routes/reports.routes.js';
 import readApiRoutes from './routes/readApi.routes.js';
+import productRoutes from './routes/products.routes.js';
+import { scheduleProductSync } from './services/productService.js';
 
 const app = express();
 
@@ -29,6 +31,7 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/lectura', readApiRoutes);
+app.use('/api/products', productRoutes);
 
 app.use((error, req, res, next) => {
   if (error instanceof ZodError) {
@@ -39,4 +42,5 @@ app.use((error, req, res, next) => {
 
 app.listen(env.port, () => {
   console.log(`Animalia Repartos API escuchando en http://localhost:${env.port}`);
+  scheduleProductSync();
 });

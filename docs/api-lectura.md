@@ -29,7 +29,7 @@ Campos principales de cada pedido:
 | `id`, `number` | identificador y número visible (MS-35, W-1234) |
 | `delivery_date`, `created_at`, `created_by` | fecha de reparto y creación |
 | `customer_name`, `phone`, `address` | cliente |
-| `items` | productos, cantidad y precio unitario (0 = sin precio cargado) |
+| `items` | productos, cantidad, precio unitario (0 = sin precio cargado) y `product_code`: código manual del sistema (puede venir vacío) |
 | `total`, `amount_to_collect` | importe total y a cobrar |
 | `payment_method`, `payment_status` | medio y condición de pago |
 | `status` | estado del reparto |

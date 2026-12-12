@@ -37,7 +37,7 @@ import { orderDisplayNumber } from '../../shared/order-number';
       <ng-container *ngIf="o.items && o.items.length">
         <div class="section">PRODUCTOS</div>
         <div *ngFor="let item of o.items">
-          {{ formatQty(item.quantity) }} x {{ item.product_name }}
+          {{ formatQty(item.quantity) }} x {{ item.product_name }}<span *ngIf="item.product_code"> [{{ item.product_code }}]</span>
         </div>
       </ng-container>
 

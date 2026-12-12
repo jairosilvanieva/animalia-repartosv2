@@ -133,7 +133,7 @@ const FIELD_LABELS: Record<string, string> = {
               <tr class="order" [class.open]="openId() === o.id" (click)="toggle(o)">
                 <td><strong>{{ o.number }}</strong><small>{{ o.delivery_date }}</small></td>
                 <td><strong>{{ o.customer_name }}</strong><small>{{ o.address }}</small><small *ngIf="o.phone">{{ o.phone }}</small></td>
-                <td><div *ngFor="let i of o.items">{{ i.quantity }} x {{ i.product_name }}</div></td>
+                <td><div *ngFor="let i of o.items">{{ i.quantity }} x {{ i.product_name }} <b *ngIf="i.product_code">[{{ i.product_code }}]</b></div></td>
                 <td><strong>$ {{ o.total | number:'1.0-2' }}</strong><small>{{ o.payment_method || 'Sin medio' }}</small><small>{{ paymentLabel(o.payment_status) }}</small></td>
                 <td><span class="pill" [attr.data-status]="o.status">{{ statusLabel(o.status) }}</span></td>
                 <td>
@@ -370,7 +370,7 @@ export class ReportsComponent implements OnInit {
 
   private value(field: string, value: any): string {
     if (value === null || value === undefined || value === '') return 'vacío';
-    if (field === 'items') return value.map((i: any) => `${i.quantity} x ${i.product_name} ($${i.unit_price})`).join(', ');
+    if (field === 'items') return value.map((i: any) => `${i.quantity} x ${i.product_name}${i.product_code ? ' [' + i.product_code + ']' : ''} ($${i.unit_price})`).join(', ');
     if (field === 'status' || field === 'stop_status') return this.statusLabel(value);
     if (field === 'payment_status') return this.paymentLabel(value);
     if (field === 'facturado') return value ? 'sí' : 'no';

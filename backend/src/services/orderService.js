@@ -1,5 +1,6 @@
 import { pool, withTransaction } from '../config/db.js';
 import { SYSTEM_ACTOR, diffFields, nowArgentina, recordEvent } from './auditService.js';
+import { withProductCodes } from './productService.js';
 
 const AUTO_ENTRY_NAME = 'Automático (entró pago)';
 
@@ -79,6 +80,7 @@ export async function listOrders(filters = {}) {
           CONCAT(
             CASE WHEN quantity = FLOOR(quantity) THEN CAST(quantity AS UNSIGNED) ELSE quantity END,
             ' x ',
+            IF(product_code IS NULL, '', CONCAT('[', product_code, '] ')),
             product_name
           )
           ORDER BY id SEPARATOR ' | '
@@ -260,7 +262,7 @@ export async function updateOrder(id, payload, actor = SYSTEM_ACTOR) {
   if (!fields.length && !shouldUpdateItems) return getOrder(id);
 
   const newItems = shouldUpdateItems
-    ? keepPrices(existing.items, normalizeManualItems(payload.items))
+    ? await withProductCodes(keepPrices(existing.items, normalizeManualItems(payload.items)))
     : null;
 
   await withTransaction(async (connection) => {
@@ -308,10 +310,12 @@ export async function updateOrder(id, payload, actor = SYSTEM_ACTOR) {
 
       for (const item of items) {
         await connection.execute(
-          `INSERT INTO order_items (order_id, product_name, quantity, unit_price, total)
-           VALUES (:orderId, :productName, :quantity, :unitPrice, :total)`,
+          `INSERT INTO order_items (order_id, product_id, product_code, product_name, quantity, unit_price, total)
+           VALUES (:orderId, :productId, :productCode, :productName, :quantity, :unitPrice, :total)`,
           {
             orderId: id,
+            productId: item.product_id || null,
+            productCode: item.product_code || null,
             productName: item.product_name,
             quantity: Number(item.quantity || 1),
             unitPrice: Number(item.unit_price || 0),
@@ -325,7 +329,8 @@ export async function updateOrder(id, payload, actor = SYSTEM_ACTOR) {
   return getOrder(id);
 }
 
-async function createOrder(order, actor = SYSTEM_ACTOR) {
+async function createOrder(input, actor = SYSTEM_ACTOR) {
+  const order = { ...input, items: await withProductCodes(input.items || []) };
   const orderId = await withTransaction(async (connection) => {
     const params = cleanParams({
       woocommerce_order_id: null,
@@ -387,10 +392,12 @@ async function createOrder(order, actor = SYSTEM_ACTOR) {
 
     for (const item of order.items || []) {
       await connection.execute(
-        `INSERT INTO order_items (order_id, product_name, quantity, unit_price, total)
-         VALUES (:orderId, :productName, :quantity, :unitPrice, :total)`,
+        `INSERT INTO order_items (order_id, product_id, product_code, product_name, quantity, unit_price, total)
+         VALUES (:orderId, :productId, :productCode, :productName, :quantity, :unitPrice, :total)`,
         {
           orderId,
+          productId: item.product_id || null,
+          productCode: item.product_code || null,
           productName: item.product_name,
           quantity: Number(item.quantity || 1),
           unitPrice: Number(item.unit_price || 0),
@@ -429,10 +436,13 @@ async function createOrder(order, actor = SYSTEM_ACTOR) {
 function keepPrices(previous = [], next = []) {
   const pool = [...(previous || [])];
   const key = (item) => String(item.product_name || '').trim().toLowerCase();
-  return next.map((item) => {
+  return next.map((entry) => {
+    let item = entry;
     const index = pool.findIndex((old) => key(old) === key(item));
     if (index === -1) return item;
     const [old] = pool.splice(index, 1);
+    // Mismo producto: conserva tambien su codigo del sistema.
+    if (!item.product_id && old.product_id) item = { ...item, product_id: old.product_id };
     if (Number(item.unit_price || 0) || !Number(old.unit_price || 0)) return item;
     const unitPrice = Number(old.unit_price);
     return { ...item, unit_price: unitPrice, total: unitPrice * Number(item.quantity || 1) };
@@ -442,6 +452,7 @@ function keepPrices(previous = [], next = []) {
 // Version resumida de los productos para guardar en auditoria.
 function summarizeItems(items = []) {
   return (items || []).map((item) => ({
+    ...(item.product_code ? { product_code: item.product_code } : {}),
     product_name: item.product_name,
     quantity: Number(item.quantity || 1),
     unit_price: Number(item.unit_price || 0)
@@ -458,10 +469,16 @@ function resolveStoreFromShipping(shippingMethod = '') {
   return null;
 }
 
+function toProductId(value) {
+  const text = String(value ?? '').trim();
+  return /^[1-9]\d{0,8}$/.test(text) ? Number(text) : null;
+}
+
 function normalizeManualItems(productos) {
   if (Array.isArray(productos)) {
     return productos
       .map((item) => ({
+        product_id: toProductId(item.product_id),
         product_name: item.product_name || item.nombre || item.name || '',
         quantity: Number(item.quantity || item.cantidad || 1),
         unit_price: Number(item.unit_price || 0),
@@ -479,6 +496,8 @@ function normalizeManualItems(productos) {
 function normalizeWooItems(productos) {
   if (!Array.isArray(productos)) return [];
   return productos.map((item) => ({
+    // El SKU de la tienda es el numero de producto del sistema.
+    product_id: toProductId(item.sku),
     product_name: item.nombre || item.name || item.product_name,
     quantity: item.cantidad || item.quantity || 1,
     unit_price: item.precio_unitario || item.unit_price || 0,

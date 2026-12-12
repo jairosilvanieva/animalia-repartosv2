@@ -1,8 +1,16 @@
 import { CommonModule } from '@angular/common';
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ApiService } from '../../core/api.service';
+import { ApiService, ProductsStatus, SystemProduct } from '../../core/api.service';
 import { PAYMENT_METHODS } from '../../shared/payment-methods';
+
+interface ProductRow {
+  product_id: number | null;
+  product_code: string | null;
+  product_name: string;
+  quantity: number;
+  unit_price: number;
+}
 
 @Component({
   selector: 'app-manual-order',
@@ -49,7 +57,7 @@ import { PAYMENT_METHODS } from '../../shared/payment-methods';
             <option *ngFor="let method of paymentMethods" [value]="method">{{ method }}</option>
           </select>
         </label>
-        <label>Total del pedido <input type="number" name="total" [(ngModel)]="model.total" /></label>
+        <label>Total del pedido <input type="number" name="total" [(ngModel)]="model.total" (input)="totalTyped = true" /></label>
         <label>Estado
           <select name="estado" [(ngModel)]="model.estado">
             <option value="pendiente">Pendiente</option>
@@ -70,12 +78,32 @@ import { PAYMENT_METHODS } from '../../shared/payment-methods';
           <strong>Productos</strong>
           <button type="button" class="secondary" (click)="addProduct()">Agregar producto</button>
         </div>
+        <div class="catalog" *ngIf="catalog">
+          <span *ngIf="catalog.total">Lista del sistema: {{ catalog.total }} productos · actualizada {{ catalog.synced_at }}</span>
+          <span *ngIf="!catalog.total" class="warn">{{ catalog.configured ? 'Todavia no se bajo la lista de productos.' : 'Lista del sistema sin configurar: se puede cargar a mano.' }}</span>
+          <span *ngIf="catalogError" class="warn">{{ catalogError }}</span>
+          <button type="button" class="secondary" *ngIf="catalog.configured" (click)="refreshCatalog()" [disabled]="syncing">
+            {{ syncing ? 'Actualizando...' : 'Actualizar productos' }}
+          </button>
+        </div>
         <div class="product-row" *ngFor="let item of productItems; let i = index">
           <label>Cantidad
-            <input type="number" min="1" step="1" [name]="'product_qty_' + i" [(ngModel)]="item.quantity" />
+            <input type="number" min="1" step="1" [name]="'product_qty_' + i" [(ngModel)]="item.quantity" (ngModelChange)="updateTotal()" />
           </label>
-          <label>Producto
-            <input [name]="'product_name_' + i" [(ngModel)]="item.product_name" />
+          <label class="search">Producto (codigo, codigo de barras o nombre)
+            <input [name]="'product_name_' + i" [(ngModel)]="item.product_name" autocomplete="off"
+              (input)="onProductInput(i)" (keydown.enter)="onProductEnter($event, i)" (keydown.escape)="closeResults()" (blur)="closeResults()" />
+            <small *ngIf="item.product_code">Codigo {{ item.product_code }}</small>
+            <ul class="results" *ngIf="searchRow === i && results.length">
+              <li *ngFor="let p of results" (mousedown)="$event.preventDefault(); pick(i, p)">
+                <b>{{ p.product_code }}</b>
+                <span>{{ p.product_name }}</span>
+                <em>$ {{ p.unit_price.toLocaleString('es-AR') }}</em>
+              </li>
+            </ul>
+          </label>
+          <label>Precio unitario
+            <input type="number" min="0" step="0.01" [name]="'product_price_' + i" [(ngModel)]="item.unit_price" (ngModelChange)="updateTotal()" />
           </label>
           <button type="button" class="remove" (click)="removeProduct(i)" [disabled]="productItems.length === 1">Eliminar</button>
         </div>
@@ -185,7 +213,7 @@ import { PAYMENT_METHODS } from '../../shared/payment-methods';
     }
     .product-row {
       display: grid;
-      grid-template-columns: 90px 1fr auto;
+      grid-template-columns: 90px 1fr 130px auto;
       gap: 10px;
       align-items: end;
     }
@@ -196,6 +224,30 @@ import { PAYMENT_METHODS } from '../../shared/payment-methods';
       color: var(--rojo);
       padding: 10px 12px;
     }
+    .catalog { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 12px; color: var(--muted); }
+    .catalog .warn { color: var(--naranja); font-weight: 700; }
+    .catalog button { padding: 6px 10px; }
+    .search { position: relative; }
+    .search small { color: var(--muted); font-weight: 700; }
+    .results {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      z-index: 20;
+      margin: 2px 0 0;
+      padding: 0;
+      list-style: none;
+      max-height: 260px;
+      overflow-y: auto;
+      background: var(--panel);
+      border: 1.5px solid var(--gris-l);
+      border-radius: 8px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, .18);
+    }
+    .results li { display: grid; grid-template-columns: 70px 1fr auto; gap: 8px; padding: 8px 10px; cursor: pointer; font-size: 12px; color: var(--texto); }
+    .results li:hover { background: var(--rojo-l); }
+    .results em { font-style: normal; color: var(--muted); }
     .check {
       display: flex;
       align-items: center;
@@ -212,7 +264,16 @@ import { PAYMENT_METHODS } from '../../shared/payment-methods';
     }
   `]
 })
-export class ManualOrderComponent {
+export class ManualOrderComponent implements OnInit {
+  catalog: ProductsStatus | null = null;
+  catalogError = '';
+  syncing = false;
+  results: SystemProduct[] = [];
+  searchRow = -1;
+  // Si el total se escribio a mano, no se pisa con la suma de los productos.
+  totalTyped = false;
+  private searchTimer?: ReturnType<typeof setTimeout>;
+  private searchSeq = 0;
   message = '';
   pasteText = '';
   pasteMessage = '';
@@ -236,6 +297,86 @@ export class ManualOrderComponent {
 
   constructor(private api: ApiService) {}
 
+  ngOnInit() {
+    this.api.productsStatus().subscribe({ next: (status) => (this.catalog = status), error: () => (this.catalog = null) });
+  }
+
+  refreshCatalog() {
+    this.syncing = true;
+    this.catalogError = '';
+    this.api.syncProducts().subscribe({
+      next: (status) => { this.catalog = status; this.syncing = false; },
+      error: (error) => {
+        this.syncing = false;
+        this.catalogError = error.error?.error || 'No se pudo actualizar la lista.';
+      }
+    });
+  }
+
+  onProductInput(index: number) {
+    const item = this.productItems[index];
+    // Si cambia el texto, deja de ser el producto elegido.
+    item.product_id = null;
+    item.product_code = null;
+    this.results = [];
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.search(index, false), 250);
+  }
+
+  // Enter (o lector de codigo de barras): elige la coincidencia exacta sin guardar el pedido.
+  onProductEnter(event: Event, index: number) {
+    event.preventDefault();
+    clearTimeout(this.searchTimer);
+    this.search(index, true);
+  }
+
+  private search(index: number, pickExact: boolean) {
+    const seq = ++this.searchSeq;
+    const item = this.productItems[index];
+    const text = String(item?.product_name || '').trim();
+    if (item?.product_id || text.length < 2) {
+      this.results = [];
+      return;
+    }
+    this.api.searchProducts(text).subscribe({
+      next: (results) => {
+        if (seq !== this.searchSeq) return;
+        const exact = results.filter((p) => p.exact);
+        if (pickExact && exact.length === 1) {
+          this.pick(index, exact[0]);
+          return;
+        }
+        this.searchRow = index;
+        this.results = results;
+      },
+      error: () => (this.results = [])
+    });
+  }
+
+  pick(index: number, product: SystemProduct) {
+    Object.assign(this.productItems[index], {
+      product_id: product.product_id,
+      product_code: product.product_code,
+      product_name: product.product_name,
+      unit_price: product.unit_price
+    });
+    this.closeResults();
+    this.updateTotal();
+  }
+
+  closeResults() {
+    clearTimeout(this.searchTimer);
+    this.searchSeq++;
+    this.results = [];
+    this.searchRow = -1;
+  }
+
+  updateTotal() {
+    if (this.totalTyped) return;
+    const sum = this.productItems.reduce((acc, item) => acc + Number(item.unit_price || 0) * Number(item.quantity || 1), 0);
+    this.model.total = Math.round(sum * 100) / 100;
+  }
+
   save() {
     this.message = 'Guardando pedido...';
     this.api.createManualOrder({
@@ -251,6 +392,7 @@ export class ManualOrderComponent {
         this.model.telefono = '';
         this.model.domicilio = '';
         this.model.total = 0;
+        this.totalTyped = false;
         this.model.pagado = false;
         this.productItems = [this.emptyProduct()];
         this.model.observaciones = '';
@@ -309,7 +451,10 @@ export class ManualOrderComponent {
     if (formaPago) this.model.forma_pago = formaPago;
 
     const total = this.parseMoney(grab(/Total estimado[^$]*\$?\s*([\d.,]+)/i));
-    if (total) this.model.total = total;
+    if (total) {
+      this.model.total = total;
+      this.totalTyped = true;
+    }
 
     // Notas / Horario -> observaciones (+ intento de rango horario y fecha).
     const notas = grab(/Notas\s*\/\s*Horario:\s*(.+)/i);
@@ -328,11 +473,11 @@ export class ManualOrderComponent {
     }
 
     // Productos: pares Producto/Cantidad (tolera con o sin "- Código").
-    const prods: { product_name: string; quantity: number }[] = [];
+    const prods: ProductRow[] = [];
     const re = /Producto:\s*(.+?)[\r\n]+\s*Cantidad:\s*(\d+)/gi;
     let m: RegExpExecArray | null;
     while ((m = re.exec(text))) {
-      prods.push({ product_name: m[1].trim(), quantity: Number(m[2]) || 1 });
+      prods.push({ ...this.emptyProduct(), product_name: m[1].trim(), quantity: Number(m[2]) || 1 });
     }
     if (prods.length) this.productItems = prods;
 
@@ -386,20 +531,23 @@ export class ManualOrderComponent {
   removeProduct(index: number) {
     if (this.productItems.length === 1) return;
     this.productItems = this.productItems.filter((_, itemIndex) => itemIndex !== index);
+    this.closeResults();
+    this.updateTotal();
   }
 
   private productPayload() {
     return this.productItems
       .map((item) => ({
         product_name: String(item.product_name || '').trim(),
+        product_id: item.product_id,
         quantity: Number(item.quantity || 1),
-        unit_price: 0,
-        total: 0
+        unit_price: Number(item.unit_price || 0),
+        total: Number(item.unit_price || 0) * Number(item.quantity || 1)
       }))
       .filter((item) => item.product_name);
   }
 
-  private emptyProduct() {
-    return { product_name: '', quantity: 1 };
+  private emptyProduct(): ProductRow {
+    return { product_id: null, product_code: null, product_name: '', quantity: 1, unit_price: 0 };
   }
 }

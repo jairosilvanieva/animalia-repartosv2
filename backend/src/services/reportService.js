@@ -110,12 +110,13 @@ export async function reportOrders(filters = {}) {
   const items = new Map();
   if (rows.length) {
     const [itemRows] = await pool.query(
-      'SELECT order_id, product_name, quantity, unit_price FROM order_items WHERE order_id IN (?) ORDER BY id',
+      'SELECT order_id, product_code, product_name, quantity, unit_price FROM order_items WHERE order_id IN (?) ORDER BY id',
       [rows.map((row) => row.id)]
     );
     for (const item of itemRows) {
       if (!items.has(item.order_id)) items.set(item.order_id, []);
       items.get(item.order_id).push({
+        product_code: item.product_code,
         product_name: item.product_name,
         quantity: Number(item.quantity),
         unit_price: Number(item.unit_price)
@@ -209,7 +210,7 @@ export async function ordersCsv(filters) {
   ];
   return toCsv(headers, orders.map((o) => [
     o.number, o.id, o.origin, o.created_at, o.created_by, o.delivery_date, o.customer_name, o.phone, o.address,
-    o.items.map((i) => `${i.quantity} x ${i.product_name}`).join(' | '),
+    o.items.map((i) => `${i.quantity} x ${i.product_name}${i.product_code ? ` [${i.product_code}]` : ''}`).join(' | '),
     money(o.total), o.payment_method, o.payment_status, money(o.amount_to_collect), o.status, o.route_name,
     o.driver_name, o.departed_at, o.delivered_at, o.failed_at, o.system_entered_at, o.system_entered_by_name,
     o.system_cashier_name, o.closed_at, o.closed_by_name, o.closed_cashier_name
