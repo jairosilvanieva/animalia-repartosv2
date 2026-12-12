@@ -1,0 +1,100 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+
+/* Paleta de Animalia. Cambiando estos valores cambia toda la app. */
+@theme {
+  --color-bg: #0b0d12;
+  --color-panel: #12151c;
+  --color-panel-2: #181c25;
+  --color-line: #262b36;
+  --color-ink: #eef0f4;
+  --color-ink-2: #c3c8d2;
+  --color-muted: #858c9b;
+  --color-brand: #e4252f;
+  --color-brand-dark: #b9131c;
+  --color-ok: #22c55e;
+  --color-warn: #f59e0b;
+  --color-info: #38bdf8;
+  --color-faltan: #a78bfa;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+}
+
+/* Tokens de ui-sdk derivados de la paleta. */
+:root {
+  color-scheme: dark;
+  --ui-background: var(--color-panel);
+  --ui-foreground: var(--color-ink);
+  --ui-muted: var(--color-panel-2);
+  --ui-muted-foreground: var(--color-muted);
+  --ui-border: var(--color-line);
+  --ui-input: var(--color-line);
+  --ui-primary: var(--color-brand);
+  --ui-primary-foreground: #fff;
+  --ui-ring: var(--color-brand);
+  --ui-ring-border: var(--color-brand);
+  --ui-radius: 8px;
+  --ui-font-sans: var(--font-sans);
+}
+
+@layer components {
+  a { color: inherit; text-decoration: inherit; }
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-size: 14px;
+}
+
+/* Controles propios: mismo aspecto en toda la app. */
+@layer components {
+  .field-input {
+    width: 100%;
+    border: 1px solid var(--color-line);
+    border-radius: 8px;
+    background: var(--color-panel-2);
+    color: var(--color-ink);
+    padding: 8px 10px;
+    outline: none;
+  }
+  .field-input:focus { border-color: var(--color-brand); }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--color-brand);
+    color: #fff;
+    padding: 8px 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn:hover:not(:disabled) { background: var(--color-brand-dark); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-ghost { background: var(--color-panel-2); border-color: var(--color-line); color: var(--color-ink); }
+  .btn-ghost:hover:not(:disabled) { background: var(--color-line); }
+  .label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--color-muted); }
+}
+
+/* Ticket térmico 80 mm */
+.ticket {
+  width: 76mm;
+  margin: 20px auto;
+  padding: 4px;
+  background: #fff;
+  color: #000;
+  font: 900 10pt/1.2 "Courier New", Consolas, monospace;
+  -webkit-text-stroke: 0.18px #000;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.ticket h1 { text-align: center; font-size: 12pt; margin-bottom: 4px; }
+.ticket h2 { margin-top: 3px; }
+@page { size: 80mm auto; margin: 2mm; }
+@media print {
+  body { background: #fff; }
+  .ticket { width: 100%; margin: 0; padding: 0; }
+}
