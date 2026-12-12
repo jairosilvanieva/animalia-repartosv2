@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { MapPin, MessageCircle, Navigation, Phone } from "lucide-react";
 import { api, ApiError, type Order } from "@/lib/api";
 import { isStaff, useUser } from "@/lib/auth";
-import { mapsUrl, money, shortDate, shortTime } from "@/lib/orders";
+import { mapsUrl, money, shortDate, timeText } from "@/lib/orders";
 import { directionsUrl, OPEN_STOP, wazeUrl, type RouteDetail } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
@@ -110,7 +110,7 @@ export default function DriverPage() {
                 <p className="text-base font-bold">{stop.address}</p>
                 <p className="text-sm text-ink-2">{stop.customer_name}</p>
                 <p className="text-xs text-muted">
-                  {shortTime(stop.time_window_start) && `Horario ${shortTime(stop.time_window_start)} a ${shortTime(stop.time_window_end)} · `}
+                  {timeText(stop.time_window_start, stop.time_window_end) && `Horario ${timeText(stop.time_window_start, stop.time_window_end)} · `}
                   {stop.payment_method || "Sin medio de pago"}
                 </p>
               </div>

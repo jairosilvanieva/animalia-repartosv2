@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowDown, ArrowUp, Check, Map, Printer, X } from "lucide-react";
 import { api, ApiError, type Order } from "@/lib/api";
-import { mapsUrl, money, shortDate, shortTime, STATUSES, whatsappUrl } from "@/lib/orders";
+import { mapsUrl, money, shortDate, STATUSES, timeText, whatsappUrl } from "@/lib/orders";
 import { dateTime, directionsUrl, OPEN_STOP, wazeUrl, type RouteDetail, type Stop } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
@@ -114,12 +114,12 @@ export default function RoutePage() {
               </div>
             )}
             <span className="grid size-7 shrink-0 place-items-center rounded-full border border-line bg-panel-2 text-xs font-bold">{stop.stop_order}</span>
-            <div className="grid min-w-0 flex-1 gap-3 lg:grid-cols-[1.4fr_1fr_1fr_auto] lg:items-center">
+            <div className="grid min-w-0 flex-1 gap-3 md:grid-cols-3 md:items-center xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_200px_400px]">
               <div>
                 <strong>{stop.customer_name}</strong>
                 <p className="text-sm text-ink-2">{stop.address}</p>
                 <p className="text-xs text-muted">
-                  {shortTime(stop.time_window_start) ? `${shortTime(stop.time_window_start)} a ${shortTime(stop.time_window_end)}` : "Sin rango horario"}
+                  {timeText(stop.time_window_start, stop.time_window_end) || "Sin rango horario"}
                 </p>
                 {stop.customer_note && <p className="mt-1 rounded-md border border-warn/30 bg-warn/10 px-2 py-1 text-xs">💬 {stop.customer_note}</p>}
               </div>
@@ -145,7 +145,7 @@ export default function RoutePage() {
                   </>
                 )}
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1.5 md:col-span-3 xl:col-span-1 xl:justify-end">
                 <a className="btn btn-ghost py-1 text-xs" target="_blank" rel="noopener" href={mapsUrl(stop as unknown as Order)}>Maps</a>
                 <a className="btn btn-ghost py-1 text-xs" target="_blank" rel="noopener" href={wazeUrl(stop)}>Waze</a>
                 {stop.phone && <a className="btn btn-ghost py-1 text-xs" href={`tel:${stop.phone}`}>Llamar</a>}

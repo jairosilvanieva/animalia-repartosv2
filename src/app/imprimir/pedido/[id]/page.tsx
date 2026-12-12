@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Ticket } from "@/components/ticket";
 import { api, type Order } from "@/lib/api";
-import { orderNumber, shortTime } from "@/lib/orders";
+import { orderNumber, timeText } from "@/lib/orders";
 
 type FullOrder = Order & { tipo?: string; store_name?: string; delivery_mode?: string; postal_code?: string; subtotal?: number | string; discounts?: number | string };
 
@@ -20,9 +20,7 @@ export default function PrintOrderPage() {
   }, [id]);
 
   const pickup = order && (order.tipo === "retiro" || String(order.delivery_mode || "").toLowerCase().includes("retiro"));
-  const start = shortTime(order?.time_window_start);
-  const end = shortTime(order?.time_window_end);
-  const time = start && end ? `${start} - ${end}` : start ? `desde ${start}` : end ? `hasta ${end}` : "";
+  const time = timeText(order?.time_window_start, order?.time_window_end);
 
   return (
     <Ticket ready={Boolean(order)}>

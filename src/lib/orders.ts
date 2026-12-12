@@ -44,6 +44,14 @@ export const shortDate = (value?: string) => {
 
 export const shortTime = (value?: string | null) => (value ? value.slice(0, 5) : "");
 
+// "14:00 a 16:00", "desde 14:00", "hasta 16:00" o vacío.
+export function timeText(from?: string | null, to?: string | null) {
+  const start = shortTime(from);
+  const end = shortTime(to);
+  if (start && end) return `${start} a ${end}`;
+  return start ? `desde ${start}` : end ? `hasta ${end}` : "";
+}
+
 export function timeRange(order: Order) {
   const start = shortTime(order.time_window_start);
   const end = shortTime(order.time_window_end);
