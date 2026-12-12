@@ -13,13 +13,7 @@ cd /var/www/panel-animalia && git log --oneline -3 && git status -sb && docker c
 cd /var/www/animalia-repartos && git log --oneline -1 && git status -sb
 ```
 
-Para la app nueva (no cambia nada, pasar la salida antes del deploy):
-
-```bash
-free -h; df -h /var/www; ss -ltnp | grep -E ':(3000|4300|8000) '; grep '^PORT=' /var/www/animalia-repartos/backend/.env; grep -rl "reparto.animalia" /etc/nginx/ | xargs cat
-```
-
-Esperado: MySQL 8, Repartos en `88b3cb7`. La app nueva necesita **Node 20.9 o más** (la actual, 18). Si el servidor tiene menos, no actualizar Node sin revisar antes las otras apps de PM2.
+Esperado: MySQL 8, Repartos en `88b3cb7`. La app nueva pide Node 20.9 o más: el 12/12 el servidor tenía 20.20.2, con 4,8 GB de memoria libre y el puerto 4300 disponible.
 
 ## 1. Panel de horarios (primero)
 
@@ -117,48 +111,18 @@ pm2 restart animalia-repartos && pm2 logs animalia-repartos --lines 15 --nostrea
 
 ## 7b. App nueva (Next)
 
-Se hace **después** de comprobar que la actual anda (pasos 6 y 7). Hasta cambiar nginx, nadie ve la nueva.
-
-Instalar, compilar y dejarla corriendo aparte (puerto 4300):
+Se hace **después** de comprobar que la actual anda (pasos 6 y 7):
 
 ```bash
-cd /var/www/animalia-repartos/web
-npx --yes pnpm@12.25.1 install --frozen-lockfile
-npx --yes pnpm@12.25.1 build
-pm2 start ecosystem.config.cjs
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4300/login
+bash /var/www/animalia-repartos/deploy/publicar-next.sh
 ```
 
-Tiene que responder `200`. El aviso "Packages awaiting approval" es normal.
-
-Cambiar nginx. Primero el respaldo del archivo del sitio (el que mostró el chequeo previo):
-
-```bash
-cp /etc/nginx/sites-available/EL_ARCHIVO /root/nginx-reparto.bak
-```
-
-En ese archivo, **solo** el bloque `location /` del sitio `reparto.animalia.com.ar` pasa a ser:
-
-```nginx
-location / {
-    proxy_pass http://127.0.0.1:4300;
-    proxy_http_version 1.1;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-}
-```
-
-Los bloques `/api`, `/vencimientos/` y `/recordatorio-turnos/` quedan como están.
-
-```bash
-nginx -t && systemctl reload nginx && pm2 save
-```
+Instala, compila, enciende la app nueva aparte y recién ahí cambia en nginx el bloque `location /` (guarda el original en `/root/nginx-reparto.bak`). Si algo falla, se sigue viendo la actual. Al final imprime cinco direcciones: todas tienen que decir `200`.
 
 **Volver a la app actual** (un minuto, sin tocar la base):
 
 ```bash
-cp /root/nginx-reparto.bak /etc/nginx/sites-available/EL_ARCHIVO && nginx -t && systemctl reload nginx
+bash /var/www/animalia-repartos/deploy/volver-angular.sh
 ```
 
 ## 8. WooCommerce: mandar el SKU
@@ -171,10 +135,11 @@ $productos[] = ['sku'=>$item->get_product() ? $item->get_product()->get_sku() : 
 
 ## Volver atrás
 
+Si el problema es solo la pantalla nueva, alcanza con `volver-angular.sh` (paso 7b). Para volver también el servidor a la versión anterior, correr primero ese script y después:
+
 ```bash
 cd /var/www/animalia-repartos
-pm2 delete animalia-repartos-web
-cp /root/nginx-reparto.bak /etc/nginx/sites-available/EL_ARCHIVO && nginx -t && systemctl reload nginx
+pm2 delete animalia-repartos-web; pm2 save
 git checkout 88b3cb7 && git stash apply
 cd frontend && NG_CLI_ANALYTICS=false npm run build && pm2 restart animalia-repartos
 ```
