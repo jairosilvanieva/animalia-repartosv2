@@ -7,7 +7,7 @@ import { Map, MapPin, MessageCircle, Navigation, Phone } from "lucide-react";
 import { api, ApiError, type Order } from "@/lib/api";
 import { isStaff, useUser } from "@/lib/auth";
 import { mapsUrl, money, shortDate, timeText } from "@/lib/orders";
-import { directionsUrl, OPEN_STOP, wazeUrl, type RouteDetail } from "@/lib/routes";
+import { directionsUrl, OPEN_STOP, wazeUrl, type RouteDetail, type Stop } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 // El chofer abre el chat directo, sin mensaje prearmado.
@@ -55,6 +55,13 @@ export default function DriverPage() {
     await load();
     setBusy(false);
     return ok;
+  }
+
+  // Al marcarla, la parada desaparece de la lista: se confirma para evitar toques sin querer.
+  function mark(stop: Stop, status: "entregado" | "no_entregado") {
+    const charge = stop.payment_status === "cobrado" ? "Ya está pagado." : `Cobrar ${money(stop.amount_to_collect)}.`;
+    const question = status === "entregado" ? `¿Marcar como ENTREGADO?\n\n${stop.address}\n${charge}` : `¿Marcar como NO ENTREGADO?\n\n${stop.address}`;
+    if (confirm(question)) act(`/routes/${routeId}/stops/${stop.id}`, "PATCH", { status });
   }
 
   const back = <Link href="/chofer" className="text-sm text-muted">← Volver a rutas</Link>;
@@ -132,7 +139,7 @@ export default function DriverPage() {
                 type="button"
                 className="btn bg-ok py-3.5 text-black hover:!bg-ok/80"
                 disabled={busy}
-                onClick={() => act(`/routes/${route.id}/stops/${stop.id}`, "PATCH", { status: "entregado" })}
+                onClick={() => mark(stop, "entregado")}
               >
                 Entregado
               </button>
@@ -140,7 +147,7 @@ export default function DriverPage() {
                 type="button"
                 className="btn btn-ghost py-3.5"
                 disabled={busy}
-                onClick={() => act(`/routes/${route.id}/stops/${stop.id}`, "PATCH", { status: "no_entregado" })}
+                onClick={() => mark(stop, "no_entregado")}
               >
                 No entregado
               </button>
