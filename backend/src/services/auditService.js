@@ -1,5 +1,5 @@
 import { pool } from '../config/db.js';
-import { getCashierNow } from './cajaService.js';
+import { PICKUP_SEDES, getCashierNow } from './cajaService.js';
 
 // Tipos de evento validos. Si se agrega uno nuevo, sumarlo aca.
 export const EVENT_TYPES = [
@@ -91,9 +91,16 @@ export async function recordEvent(
   if (!EVENT_TYPES.includes(type)) {
     throw new Error(`Tipo de evento de auditoria desconocido: ${type}`);
   }
-  const cashier = CASHIER_EVENTS.has(type)
-    ? await getCashierNow()
-    : { employeeId: null, name: null, status: 'no_aplica' };
+  let cashier = { employeeId: null, name: null, status: 'no_aplica' };
+  if (CASHIER_EVENTS.has(type)) {
+    // En un retiro, el cajero es el del local donde se retira.
+    let sede;
+    if (orderId) {
+      const [rows] = await connection.execute('SELECT tipo, store_id FROM orders WHERE id = :id', { id: orderId });
+      if (rows[0]?.tipo === 'retiro') sede = PICKUP_SEDES[rows[0].store_id];
+    }
+    cashier = await getCashierNow(sede);
+  }
 
   await connection.execute(
     `INSERT INTO order_events

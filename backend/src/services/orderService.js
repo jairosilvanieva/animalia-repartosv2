@@ -1,4 +1,5 @@
 import { pool, withTransaction } from '../config/db.js';
+import { env } from '../config/env.js';
 import { SYSTEM_ACTOR, diffFields, nowArgentina, recordEvent } from './auditService.js';
 import { withProductCodes } from './productService.js';
 
@@ -265,6 +266,20 @@ export async function updateOrder(id, payload, actor = SYSTEM_ACTOR) {
     ? await withProductCodes(keepPrices(existing.items, normalizeManualItems(payload.items)))
     : null;
 
+  const isPickup = existing.tipo === 'retiro';
+  const nextStatus = payload.status ?? existing.status;
+  const nextPayment = payload.payment_status ?? existing.payment_status;
+  const willRevertEntry = nextPayment !== 'cobrado' && existing.system_entered_by_name === AUTO_ENTRY_NAME;
+  const entered = Boolean(existing.facturado) && !willRevertEntry;
+  const retiring = isPickup && nextStatus === 'entregado' && existing.status !== 'entregado';
+  // No puede quedar retirado algo sin pasar a sistema: ni al retirarlo ni al quitarle el pago despues.
+  if (env.pickupRequiresSystemEntry && isPickup && nextStatus === 'entregado' && (retiring || willRevertEntry)
+      && !entered && nextPayment !== 'cobrado') {
+    throw systemEntryRequired();
+  }
+  // Retiro ya pago que todavia no estaba marcado: se marca solo.
+  const autoEnterNow = isPickup && nextPayment === 'cobrado' && !existing.facturado;
+
   await withTransaction(async (connection) => {
     // Auditoria: que cambio exactamente (antes/despues), calculado contra lo que habia guardado.
     const changes = diffFields(existing, payload, fields) || { before: {}, after: {} };
@@ -289,10 +304,19 @@ export async function updateOrder(id, payload, actor = SYSTEM_ACTOR) {
       changes.after.facturado = false;
     }
 
+    if (autoEnterNow) {
+      await connection.execute(
+        'UPDATE orders SET facturado = 1, system_entered_at = :now, system_entered_by_name = :name WHERE id = :id',
+        { now: nowArgentina(), name: AUTO_ENTRY_NAME, id }
+      );
+      changes.before.facturado = false;
+      changes.after.facturado = true;
+    }
+
     if (Object.keys(changes.after).length) {
       await recordEvent({
         orderId: id,
-        type: changes.after.status === 'cancelado' ? 'cancelado' : 'editado',
+        type: changes.after.status === 'cancelado' ? 'cancelado' : retiring ? 'entregado' : 'editado',
         actor,
         before: changes.before,
         after: changes.after
@@ -329,6 +353,12 @@ export async function updateOrder(id, payload, actor = SYSTEM_ACTOR) {
   return getOrder(id);
 }
 
+function systemEntryRequired() {
+  const error = new Error('Primero pasalo a sistema: después se puede marcar como retirado.');
+  error.status = 409;
+  return error;
+}
+
 async function createOrder(input, actor = SYSTEM_ACTOR) {
   const order = { ...input, items: await withProductCodes(input.items || []) };
   const orderId = await withTransaction(async (connection) => {
@@ -362,6 +392,10 @@ async function createOrder(input, actor = SYSTEM_ACTOR) {
       ...order
     });
 
+    if (env.pickupRequiresSystemEntry && params.tipo === 'retiro' && params.status === 'entregado' && params.payment_status !== 'cobrado') {
+      throw systemEntryRequired();
+    }
+
     const [result] = await connection.execute(
       `INSERT INTO orders (
         origin, tipo, woocommerce_order_id, order_number, order_date, scheduled_delivery_date, customer_name, phone, dni,
@@ -381,8 +415,8 @@ async function createOrder(input, actor = SYSTEM_ACTOR) {
 
     const orderId = result.insertId;
 
-    // Los repartos que entran ya pagos quedan marcados como pasados a sistema.
-    const autoEntered = params.tipo === 'reparto' && params.payment_status === 'cobrado';
+    // Los pedidos que entran ya pagos (repartos y retiros) quedan marcados como pasados a sistema.
+    const autoEntered = params.payment_status === 'cobrado';
     if (autoEntered) {
       await connection.execute(
         `UPDATE orders SET facturado = 1, system_entered_at = :now, system_entered_by_name = :name WHERE id = :orderId`,

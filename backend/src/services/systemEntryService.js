@@ -1,6 +1,7 @@
 import { pool, withTransaction } from '../config/db.js';
+import { env } from '../config/env.js';
 import { actorFromUser, nowArgentina, recordEvent } from './auditService.js';
-import { getCashierNow } from './cajaService.js';
+import { PICKUP_SEDES, getCashierNow } from './cajaService.js';
 import { getOrder } from './orderService.js';
 import { getRoute } from './routeService.js';
 
@@ -14,11 +15,11 @@ function httpError(status, message, extra = {}) {
 // Marca un pedido como "pasado a sistema". Idempotente: si ya estaba marcado no hace nada.
 export async function markSystemEntry(orderId, user) {
   const actor = actorFromUser(user);
-  const [rows] = await pool.execute('SELECT id, facturado FROM orders WHERE id = :id', { id: orderId });
+  const [rows] = await pool.execute('SELECT id, facturado, tipo, store_id FROM orders WHERE id = :id', { id: orderId });
   if (!rows.length) return null;
   if (rows[0].facturado) return getOrder(orderId);
 
-  const cashier = await getCashierNow();
+  const cashier = await getCashierNow(rows[0].tipo === 'retiro' ? PICKUP_SEDES[rows[0].store_id] : undefined);
   const now = nowArgentina();
 
   await withTransaction(async (connection) => {
@@ -43,9 +44,12 @@ export async function markSystemEntry(orderId, user) {
 // Desmarca un pedido. Si su ruta ya fue cerrada, solo un administrador puede hacerlo.
 export async function unmarkSystemEntry(orderId, user) {
   const actor = actorFromUser(user);
-  const [rows] = await pool.execute('SELECT id, facturado FROM orders WHERE id = :id', { id: orderId });
+  const [rows] = await pool.execute('SELECT id, facturado, tipo, status FROM orders WHERE id = :id', { id: orderId });
   if (!rows.length) return null;
   if (!rows[0].facturado) return getOrder(orderId);
+  if (env.pickupRequiresSystemEntry && rows[0].tipo === 'retiro' && rows[0].status === 'entregado') {
+    throw httpError(409, 'El pedido ya figura como retirado. Primero deshacé el retiro.');
+  }
 
   const [closed] = await pool.execute(
     `SELECT dr.id FROM route_stops rs JOIN delivery_routes dr ON dr.id = rs.route_id

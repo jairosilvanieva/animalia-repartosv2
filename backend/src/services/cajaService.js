@@ -1,16 +1,22 @@
 import { env } from '../config/env.js';
 
-// Responsable de caja = cajero de Sarmiento en este momento, segun el Panel de horarios.
+// Responsable de caja = cajero de la sede en este momento, segun el Panel de horarios.
+// Sin sede se usa la de repartos (PANEL_CAJA_SEDE).
 // Nunca lanza error ni frena la operacion: si el Panel no responde devuelve status 'sin_dato'.
 const TTL_MS = 60 * 1000;
 const FAIL_TTL_MS = 30 * 1000;
-let cache = null; // { at, ttl, value }
+const cache = new Map(); // sede -> { at, ttl, value }
 
-export async function getCashierNow() {
-  const { baseUrl, cajaApiKey, cajaSede, timeoutMs } = env.panel;
+// Sede del Panel de horarios segun el local del retiro.
+export const PICKUP_SEDES = { 1: 'Constitución', 2: 'Sarmiento', 3: 'Güemes' };
+
+export async function getCashierNow(sede) {
+  const { baseUrl, cajaApiKey, timeoutMs } = env.panel;
+  const cajaSede = sede || env.panel.cajaSede;
   if (!baseUrl || !cajaApiKey) return noData();
 
-  if (cache && Date.now() - cache.at < cache.ttl) return cache.value;
+  const hit = cache.get(cajaSede);
+  if (hit && Date.now() - hit.at < hit.ttl) return hit.value;
 
   let value;
   let ttl = TTL_MS;
@@ -31,7 +37,7 @@ export async function getCashierNow() {
     value = noData();
     ttl = FAIL_TTL_MS;
   }
-  cache = { at: Date.now(), ttl, value };
+  cache.set(cajaSede, { at: Date.now(), ttl, value });
   return value;
 }
 
@@ -41,5 +47,5 @@ function noData() {
 
 // Para pruebas.
 export function _resetCajaCache() {
-  cache = null;
+  cache.clear();
 }

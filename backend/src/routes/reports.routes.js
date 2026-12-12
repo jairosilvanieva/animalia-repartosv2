@@ -13,7 +13,7 @@ router.get('/orders', asyncHandler(async (req, res) => {
 }));
 
 router.get('/options', asyncHandler(async (req, res) => {
-  res.json(await reportFilterOptions());
+  res.json(await reportFilterOptions(req.query));
 }));
 
 router.get('/orders/:id/history', asyncHandler(async (req, res) => {

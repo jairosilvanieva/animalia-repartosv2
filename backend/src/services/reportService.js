@@ -38,9 +38,12 @@ function orderNumber(o) {
 
 const isDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value || '');
 
+// Los informes son de repartos salvo que se pidan los de retiros.
+const reportType = (filters) => (filters.tipo === 'retiro' ? 'retiro' : 'reparto');
+
 function buildWhere(filters) {
-  const where = ["o.tipo = 'reparto'"];
-  const params = [];
+  const where = ['o.tipo = ?'];
+  const params = [reportType(filters)];
 
   if (isDate(filters.from)) { where.push('o.scheduled_delivery_date >= ?'); params.push(filters.from); }
   if (isDate(filters.to)) { where.push('o.scheduled_delivery_date <= ?'); params.push(filters.to); }
@@ -50,6 +53,7 @@ function buildWhere(filters) {
   }
   if (filters.payment_status) { where.push('o.payment_status = ?'); params.push(filters.payment_status); }
   if (filters.payment_method) { where.push('o.payment_method = ?'); params.push(filters.payment_method); }
+  if (filters.store_id) { where.push('o.store_id = ?'); params.push(Number(filters.store_id)); }
   if (filters.min_total !== undefined) { where.push('o.total >= ?'); params.push(filters.min_total); }
   if (filters.max_total !== undefined) { where.push('o.total <= ?'); params.push(filters.max_total); }
   if (filters.order_id !== undefined) { where.push('o.id = ?'); params.push(filters.order_id); }
@@ -73,7 +77,7 @@ function buildWhere(filters) {
 export async function reportOrders(filters = {}) {
   const { sql, params } = buildWhere(filters);
   const [rows] = await pool.query(
-    `SELECT o.id, o.origin, o.order_number, o.store_id, o.customer_name, o.phone, o.address,
+    `SELECT o.id, o.origin, o.tipo, o.order_number, o.store_id, st.name AS store_name, o.customer_name, o.phone, o.address,
             DATE_FORMAT(o.scheduled_delivery_date, '%Y-%m-%d') AS delivery_date,
             o.total, o.amount_to_collect, o.payment_method, o.payment_status, o.status,
             o.facturado, o.requires_system_entry,
@@ -87,6 +91,7 @@ export async function reportOrders(filters = {}) {
             dr.id AS route_id, dr.name AS route_name, dr.status AS route_status, u.name AS driver_name,
             DATE_FORMAT(dr.closed_at, ${FMT}) AS closed_at, dr.closed_by_name, dr.closed_cashier_name
        FROM orders o
+       LEFT JOIN stores st ON st.id = o.store_id
        LEFT JOIN route_stops rs ON rs.id = (SELECT MAX(x.id) FROM route_stops x WHERE x.order_id = o.id)
        LEFT JOIN delivery_routes dr ON dr.id = rs.route_id
        LEFT JOIN users u ON u.id = dr.driver_id
@@ -128,10 +133,11 @@ export async function reportOrders(filters = {}) {
 }
 
 // Listas para los desplegables de filtros.
-export async function reportFilterOptions() {
+export async function reportFilterOptions(filters = {}) {
   const [drivers] = await pool.query("SELECT id, name FROM users WHERE role = 'chofer' ORDER BY name");
   const [methods] = await pool.query(
-    "SELECT DISTINCT payment_method FROM orders WHERE tipo = 'reparto' AND payment_method <> '' ORDER BY payment_method"
+    "SELECT DISTINCT payment_method FROM orders WHERE tipo = ? AND payment_method <> '' ORDER BY payment_method",
+    [reportType(filters)]
   );
   return { drivers, paymentMethods: methods.map((m) => m.payment_method) };
 }
@@ -202,14 +208,15 @@ const money = (value) => (value === null || value === undefined ? '' : String(Nu
 
 export async function ordersCsv(filters) {
   const orders = await reportOrders(filters);
+  const pickup = reportType(filters) === 'retiro';
   const headers = [
-    'Pedido', 'ID', 'Origen', 'Creado', 'Creado por', 'Fecha de reparto', 'Cliente', 'Telefono', 'Domicilio',
+    'Pedido', 'ID', 'Origen', 'Creado', 'Creado por', pickup ? 'Fecha de retiro' : 'Fecha de reparto', 'Cliente', 'Telefono', pickup ? 'Local' : 'Domicilio',
     'Productos', 'Total', 'Medio de pago', 'Condicion de cobro', 'A cobrar', 'Estado', 'Ruta', 'Chofer',
     'Salida', 'Entregado', 'Intento fallido', 'Pasado a sistema', 'Pasado por', 'Cajero al pasar',
     'Ruta cerrada', 'Cerrada por', 'Cajero al cerrar'
   ];
   return toCsv(headers, orders.map((o) => [
-    o.number, o.id, o.origin, o.created_at, o.created_by, o.delivery_date, o.customer_name, o.phone, o.address,
+    o.number, o.id, o.origin, o.created_at, o.created_by, o.delivery_date, o.customer_name, o.phone, pickup ? o.store_name : o.address,
     o.items.map((i) => `${i.quantity} x ${i.product_name}${i.product_code ? ` [${i.product_code}]` : ''}`).join(' | '),
     money(o.total), o.payment_method, o.payment_status, money(o.amount_to_collect), o.status, o.route_name,
     o.driver_name, o.departed_at, o.delivered_at, o.failed_at, o.system_entered_at, o.system_entered_by_name,

@@ -10,6 +10,9 @@ export const env = {
   internalApiKey: process.env.INTERNAL_API_KEY || 'dev-api-key',
   // API de solo lectura (/api/lectura). Sin clave configurada queda deshabilitada.
   readApiKey: process.env.READ_API_KEY || '',
+  // Retiros: no se puede marcar "Retirado" sin pasar a sistema. Con 'no' se desactiva
+  // (para el frontend viejo, que no tiene el boton de sistema en Retiros).
+  pickupRequiresSystemEntry: process.env.RETIROS_EXIGE_SISTEMA !== 'no',
   orsApiKey: process.env.ORS_API_KEY || '',
   db: {
     host: process.env.DB_HOST || 'localhost',
