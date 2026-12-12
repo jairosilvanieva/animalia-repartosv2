@@ -12,6 +12,7 @@ const STAFF_LINKS = [
   { href: "/cargar", label: "Carga manual" },
   { href: "/rutas", label: "Rutas" },
   { href: "/informes", label: "Informes" },
+  { href: "/retiros", label: "Retiros" },
 ];
 
 export function Shell({ children }: { children: React.ReactNode }) {
@@ -47,7 +48,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <>
       <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b border-line bg-bg/85 px-4 py-2.5 backdrop-blur">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo-horizontal.png" alt="Animalia" className="h-8 w-auto" />
+        <Link href="/" aria-label="Inicio"><img src="/logo-horizontal.png" alt="Animalia" className="h-8 w-auto" /></Link>
         <nav className="flex flex-wrap items-center gap-1 text-[13px] font-medium">
           {links.map((link) => (
             <Link

@@ -2,6 +2,8 @@
 export type Pasted = {
   cliente?: string;
   telefono?: string;
+  dni?: string;
+  store_id?: number;
   domicilio?: string;
   forma_pago?: string;
   total?: number;
@@ -39,6 +41,8 @@ export function parsePaste(text: string): Pasted {
     cliente: grab(/Nombre:\s*(.+)/i) || undefined,
     telefono: grab(/Tel[eé]fono:\s*(.+)/i) || undefined,
     domicilio: domicilio || undefined,
+    dni: grab(/DNI:\s*(.+)/i) || undefined,
+    store_id: detectStore(text),
     forma_pago: mapPayment(payLine) || undefined,
     total: total || undefined,
     observaciones: notas || undefined,
@@ -48,6 +52,15 @@ export function parsePaste(text: string): Pasted {
     productos,
     esRetiro: /retira en/i.test(text) && !domicilio,
   };
+}
+
+// "Retira en Suc Constitución" -> id de sucursal. Mismo criterio que el backend.
+function detectStore(text: string) {
+  const t = text.toLowerCase();
+  if (t.includes("constituc")) return 1;
+  if (t.includes("sarmiento") || t.includes("garay")) return 2;
+  if (t.includes("guemes") || t.includes("güemes") || t.includes("roca")) return 3;
+  return undefined;
 }
 
 function mapPayment(line: string) {

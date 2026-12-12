@@ -67,7 +67,7 @@ export default function ManualOrderPage() {
     if (data.productos.length) setRows(data.productos.map((product) => ({ ...emptyRow(), ...product })));
     setPasteMessage(
       data.esRetiro
-        ? "Es un RETIRO en sucursal: cargalo en el módulo Retiros de la app actual."
+        ? "Es un RETIRO en sucursal: cargalo en Retiros."
         : `Listo: ${data.productos.length} producto(s). Revisá los campos y tocá Guardar.`,
     );
   }
