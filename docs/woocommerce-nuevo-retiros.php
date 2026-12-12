@@ -17,7 +17,7 @@ function animalia_retiros_on_pending_manual( $order_id ) {
     if ( $order->get_status() !== 'pending' ) return;
 
     $metodo = strtolower( $order->get_payment_method_title() ?: '' );
-    foreach ( ['dinero disponible en mercado pago o transferencia bancaria','modo + bbva'] as $needle ) {
+    foreach ( ['dinero disponible en mercado pago o transferencia bancaria','modo + bbva','galicia + modo'] as $needle ) {
         if ( strpos($metodo, $needle) !== false ) { animalia_retiros_enviar( $order_id ); return; }
     }
 }
