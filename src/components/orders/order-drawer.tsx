@@ -161,7 +161,7 @@ export function OrderDrawer({ order, fallbackDate, onClose, onSaved }: {
               <input className="field-input" type="number" value={form.total} onChange={(e) => set("total", Number(e.target.value))} />
             </label>
             <label className="flex items-center gap-2 font-medium">
-              <input type="checkbox" className="size-4 accent-brand" checked={form.paid} onChange={(e) => set("paid", e.target.checked)} />
+              <input type="checkbox" className="size-4 accent-pink" checked={form.paid} onChange={(e) => set("paid", e.target.checked)} />
               Pagado
             </label>
           </section>
@@ -200,7 +200,7 @@ export function OrderDrawer({ order, fallbackDate, onClose, onSaved }: {
             <textarea className="field-input" rows={4} value={form.internal_notes} onChange={(e) => set("internal_notes", e.target.value)} />
           </label>
           <label className="flex items-center gap-2 font-medium">
-            <input type="checkbox" className="size-4 accent-brand" checked={form.priority} onChange={(e) => set("priority", e.target.checked)} />
+            <input type="checkbox" className="size-4 accent-pink" checked={form.priority} onChange={(e) => set("priority", e.target.checked)} />
             Pedido prioritario
           </label>
 

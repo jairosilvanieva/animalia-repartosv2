@@ -17,12 +17,12 @@ export const PAYMENT_METHODS = [
 ];
 
 export const STATUSES: Record<string, { label: string; className: string }> = {
-  pendiente: { label: "Pendiente", className: "text-warn border-warn/40 bg-warn/10" },
-  en_camino: { label: "En camino", className: "text-info border-info/40 bg-info/10" },
-  entregado: { label: "Entregado", className: "text-ok border-ok/40 bg-ok/10" },
-  no_entregado: { label: "No entregado", className: "text-yellow-400 border-yellow-400/40 bg-yellow-400/10" },
-  faltan_productos: { label: "Faltan productos", className: "text-faltan border-faltan/40 bg-faltan/10" },
-  cancelado: { label: "Cancelado", className: "text-brand border-brand/40 bg-brand/10" },
+  pendiente: { label: "Pendiente", className: "text-bg border-warn bg-warn" },
+  en_camino: { label: "En camino", className: "text-bg border-info bg-info" },
+  entregado: { label: "Entregado", className: "text-bg border-ok bg-ok" },
+  no_entregado: { label: "No entregado", className: "text-bg border-orange bg-orange" },
+  faltan_productos: { label: "Faltan productos", className: "text-bg border-faltan bg-faltan" },
+  cancelado: { label: "Cancelado", className: "text-white border-brand bg-brand" },
 };
 
 const STORE_PREFIX: Record<number, string> = { 1: "MC", 2: "MS", 3: "MG" };

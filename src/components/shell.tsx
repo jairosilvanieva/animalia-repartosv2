@@ -23,6 +23,18 @@ const PICKUP_LINKS = [
   { href: "/repartos", label: "Ir a Repartos" },
 ];
 
+// Cada sección tiene su color (el punto y el borde cuando está abierta).
+const LINK_COLORS: Record<string, string> = {
+  Pedidos: "var(--color-pink)",
+  "Carga manual": "var(--color-warn)",
+  Rutas: "var(--color-info)",
+  Informes: "var(--color-ok)",
+  Retiros: "var(--color-violet)",
+  "Ir a Repartos": "var(--color-violet)",
+  Usuarios: "var(--color-orange)",
+  "Vista chofer": "var(--color-faltan)",
+};
+
 export function Shell({ children }: { children: React.ReactNode }) {
   const user = useUser();
   const pathname = usePathname();
@@ -55,7 +67,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b border-line bg-bg/85 px-4 py-2.5 backdrop-blur">
+      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b-[3px] border-brand bg-panel px-4 py-2.5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <Link href="/" aria-label="Inicio"><img src="/logo-horizontal.png" alt="Animalia" className="h-8 w-auto" /></Link>
         <nav className="flex flex-wrap items-center gap-1 text-[13px] font-medium">
@@ -63,11 +75,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <Link
               key={link.href}
               href={link.href}
+              style={{ "--link": LINK_COLORS[link.label] } as React.CSSProperties}
               className={cn(
-                "rounded-md px-3 py-1.5 text-ink-2 hover:bg-panel-2 hover:text-ink",
-                (link.href === "/retiros" ? pathname === link.href : pathname.startsWith(link.href)) && "bg-panel-2 text-ink",
+                "flex items-center gap-2 rounded-[10px] border border-transparent px-3 py-1.5 font-bold text-ink hover:bg-panel-2",
+                (link.href === "/retiros" ? pathname === link.href : pathname.startsWith(link.href)) && "border-(--link) bg-panel-2",
               )}
             >
+              <span className="size-2 rounded-full bg-(--link)" />
               {link.label}
             </Link>
           ))}

@@ -2,9 +2,9 @@ import type { Order } from "./api";
 import { STATUSES } from "./orders";
 
 export const PICKUP_STORES = [
-  { id: 1, label: "Constitución", className: "text-sky-400 border-sky-400/30 bg-sky-400/10" },
-  { id: 2, label: "Sarmiento", className: "text-brand border-brand/30 bg-brand/10" },
-  { id: 3, label: "Güemes", className: "text-ok border-ok/30 bg-ok/10" },
+  { id: 1, label: "Constitución", className: "text-info border-info/50 bg-info/15" },
+  { id: 2, label: "Sarmiento", className: "text-pink border-pink/50 bg-pink/15" },
+  { id: 3, label: "Güemes", className: "text-ok border-ok/50 bg-ok/15" },
 ];
 
 export const storeLabel = (id?: number | null) => PICKUP_STORES.find((store) => store.id === id)?.label ?? "Sin local";

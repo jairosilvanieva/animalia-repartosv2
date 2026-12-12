@@ -166,10 +166,10 @@ export function ReportsView({ pickup = false }: { pickup?: boolean }) {
         ))}
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-line bg-panel">
-        <table className="w-full min-w-[1000px] border-collapse text-[13px]">
+      <div className="overflow-x-auto">
+        <table className="data-table w-full min-w-[1000px] text-[13px]">
           <thead>
-            <tr className="border-b border-line bg-panel-2 text-left text-[11px] tracking-wider text-muted uppercase">
+            <tr className="text-left text-[11px] tracking-wider uppercase">
               {["Pedido", "Cliente", "Productos", "Importe", "Estado", pickup ? "Retiro" : "Reparto", "Sistema"].map((column) => (
                 <th key={column} className="px-3 py-2.5 font-semibold">{column}</th>
               ))}

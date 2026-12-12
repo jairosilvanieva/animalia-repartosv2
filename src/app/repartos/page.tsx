@@ -162,10 +162,10 @@ export default function RepartosPage() {
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-xl border border-line bg-panel">
-        <table className="w-full min-w-[1100px] border-collapse text-[13px]">
+      <div className="overflow-x-auto">
+        <table className="data-table w-full min-w-[1100px] text-[13px]">
           <thead>
-            <tr className="border-b border-line bg-panel-2 text-left text-[11px] tracking-wider text-muted uppercase">
+            <tr className="text-left text-[11px] tracking-wider uppercase">
               <th className="w-10 px-3 py-2.5"><span className="sr-only">Elegir</span></th>
               {COLUMNS.map((column, index) => (
                 <th key={index} className={cn("px-2.5 py-2.5 font-semibold whitespace-nowrap", (column === "Valor" || column === "A cobrar") && "text-right", column === "Productos" && "w-full")}>
@@ -184,17 +184,17 @@ export default function RepartosPage() {
                   key={order.id}
                   onClick={() => open(order)}
                   className={cn(
-                    "cursor-pointer border-b border-l-[3px] border-line border-l-transparent last:border-b-0 hover:bg-panel-2",
-                    selected.has(order.id) && "bg-brand/5",
-                    Boolean(order.priority) && "border-l-warn",
-                    order.current_route_status === "borrador" && "border-l-warn bg-warn/5",
-                    order.current_route_status === "activa" && "border-l-info bg-info/5",
+                    "cursor-pointer",
+                    selected.has(order.id) && "[--row:#3a1440]",
+                    Boolean(order.priority) && "[--edge:var(--color-warn)]",
+                    order.current_route_status === "borrador" && "[--edge:var(--color-warn)] [--row:#2a2140]",
+                    order.current_route_status === "activa" && "[--edge:var(--color-info)] [--row:#16264c]",
                   )}
                 >
                   <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
                     <input
                       type="checkbox"
-                      className="size-4 accent-brand"
+                      className="size-4 accent-pink"
                       aria-label={`Elegir pedido ${orderNumber(order)}`}
                       checked={selected.has(order.id)}
                       disabled={inRoute}
