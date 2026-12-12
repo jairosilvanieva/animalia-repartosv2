@@ -76,7 +76,7 @@ principal() {
   if pm2 describe animalia-repartos-nuevo >/dev/null 2>&1; then
     pm2 restart animalia-repartos-nuevo >/dev/null
   else
-    pm2 start src/server.js --name animalia-repartos-nuevo --cwd "$NUEVA/backend" >/dev/null
+    pm2 start "$NUEVA/backend/src/server.js" --name animalia-repartos-nuevo --cwd "$NUEVA/backend" >/dev/null
   fi
   esperar http://127.0.0.1:3001/api/health
 
