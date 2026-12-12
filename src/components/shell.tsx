@@ -59,7 +59,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   if (printing) return <main>{children}</main>;
 
   const inPickups = pathname.startsWith("/retiros");
-  const links = [
+  // En el inicio las tarjetas ya son el menú.
+  const links = pathname === "/" ? [] : [
     ...(isStaff(user) ? (inPickups ? PICKUP_LINKS : STAFF_LINKS) : []),
     ...(user.role === "administrador" ? [{ href: "/usuarios", label: "Usuarios" }] : []),
     ...(inPickups ? [] : [{ href: "/chofer", label: "Vista chofer" }]),
