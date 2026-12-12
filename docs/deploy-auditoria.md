@@ -13,7 +13,13 @@ cd /var/www/panel-animalia && git log --oneline -3 && git status -sb && docker c
 cd /var/www/animalia-repartos && git log --oneline -1 && git status -sb
 ```
 
-Esperado: Node 18 o más, MySQL 8, Repartos en `88b3cb7`.
+Para la app nueva (no cambia nada, pasar la salida antes del deploy):
+
+```bash
+free -h; df -h /var/www; ss -ltnp | grep -E ':(3000|4300|8000) '; grep '^PORT=' /var/www/animalia-repartos/backend/.env; grep -rl "reparto.animalia" /etc/nginx/ | xargs cat
+```
+
+Esperado: MySQL 8, Repartos en `88b3cb7`. La app nueva necesita **Node 20.9 o más** (la actual, 18). Si el servidor tiene menos, no actualizar Node sin revisar antes las otras apps de PM2.
 
 ## 1. Panel de horarios (primero)
 
@@ -91,15 +97,9 @@ SYSTEM_API_PASSWORD='la_contraseña'
 
 Guardar con Ctrl+O, Enter, y salir con Ctrl+X. La lista se baja sola al reiniciar.
 
-## 5c. Repartos: regla de Retiros
+## 5c. Regla de Retiros
 
-Con la app nueva no hay que configurar nada: un retiro no se puede marcar como "Retirado" sin pasarlo a sistema (los pagados quedan marcados solos).
-
-**Si el lunes sale la app actual (Angular)**, hay que desactivar la regla, porque esa pantalla no tiene el boton de sistema en Retiros y no se podria retirar nada sin pagar:
-
-```bash
-printf 'RETIROS_EXIGE_SISTEMA=no\n' >> /var/www/animalia-repartos/backend/.env
-```
+No hay que configurar nada. Un retiro no se puede marcar como "Retirado" sin pasarlo a sistema (los pagados quedan marcados solos), y las dos apps (actual y nueva) tienen la casilla. Si hiciera falta apagar la regla: `RETIROS_EXIGE_SISTEMA=no` en `backend/.env` y reiniciar.
 
 ## 6. Repartos: compilar y reiniciar
 
@@ -115,6 +115,52 @@ pm2 restart animalia-repartos && pm2 logs animalia-repartos --lines 15 --nostrea
 3. Con un pedido de prueba: armar ruta, cargar, entregar, finalizar, pasar a sistema y cerrar.
 4. En Informes, tocar el pedido: el historial tiene que mostrar "caja: <nombre>".
 
+## 7b. App nueva (Next)
+
+Se hace **después** de comprobar que la actual anda (pasos 6 y 7). Hasta cambiar nginx, nadie ve la nueva.
+
+Instalar, compilar y dejarla corriendo aparte (puerto 4300):
+
+```bash
+cd /var/www/animalia-repartos/web
+npx --yes pnpm@12.25.1 install --frozen-lockfile
+npx --yes pnpm@12.25.1 build
+pm2 start ecosystem.config.cjs
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4300/login
+```
+
+Tiene que responder `200`. El aviso "Packages awaiting approval" es normal.
+
+Cambiar nginx. Primero el respaldo del archivo del sitio (el que mostró el chequeo previo):
+
+```bash
+cp /etc/nginx/sites-available/EL_ARCHIVO /root/nginx-reparto.bak
+```
+
+En ese archivo, **solo** el bloque `location /` del sitio `reparto.animalia.com.ar` pasa a ser:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:4300;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+Los bloques `/api`, `/vencimientos/` y `/recordatorio-turnos/` quedan como están.
+
+```bash
+nginx -t && systemctl reload nginx && pm2 save
+```
+
+**Volver a la app actual** (un minuto, sin tocar la base):
+
+```bash
+cp /root/nginx-reparto.bak /etc/nginx/sites-available/EL_ARCHIVO && nginx -t && systemctl reload nginx
+```
+
 ## 8. WooCommerce: mandar el SKU
 
 En el snippet que está activo en WordPress, agregar el `sku` en la línea de productos:
@@ -127,6 +173,8 @@ $productos[] = ['sku'=>$item->get_product() ? $item->get_product()->get_sku() : 
 
 ```bash
 cd /var/www/animalia-repartos
+pm2 delete animalia-repartos-web
+cp /root/nginx-reparto.bak /etc/nginx/sites-available/EL_ARCHIVO && nginx -t && systemctl reload nginx
 git checkout 88b3cb7 && git stash apply
 cd frontend && NG_CLI_ANALYTICS=false npm run build && pm2 restart animalia-repartos
 ```
