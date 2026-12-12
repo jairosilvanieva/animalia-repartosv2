@@ -1,148 +1,109 @@
-# Deploy: auditoría, cierre de caja, informes y API
+# Deploy en paralelo: la app nueva al lado de la actual
 
-Todos los comandos se corren **en el VPS** (`ssh root@2.25.163.61`), paso por paso.
+Todos los comandos se corren **en el VPS** (`ssh root@2.25.163.61`), de a uno.
 No pegues claves ni contraseñas en el chat.
 
-**Cuándo:** después de las 21:00 y sin rutas en camioneta. Una ruta cargada antes del deploy no exige "pasado a sistema".
+| Dirección | Antes de pasar | Después de pasar |
+|---|---|---|
+| `https://reparto.animalia.com.ar` | la actual | la nueva |
+| `https://2.25.163.61:8443` | la nueva | la nueva |
+
+Las dos usan **la misma base**: lo que entra o se cambia en una se ve en la otra. La nueva es real, no de prueba.
+Lo que se haga desde la actual no queda en el historial ni aplica las reglas de "pasado a sistema".
+
+**Cuándo instalar:** con poco movimiento y, mejor, sin rutas en camioneta (una ruta cargada antes no exige "pasado a sistema").
 
 ## 0. Chequeo previo (no cambia nada)
 
 ```bash
-node -v; mysql --version; timedatectl | grep "Time zone"
+node -v; mysql --version; pm2 ls; ss -ltn | grep -E ':(3001|4300|8443)' || echo "puertos libres"
+```
+
+```bash
 cd /var/www/panel-animalia && git log --oneline -3 && git status -sb && docker compose ps
+```
+
+```bash
 cd /var/www/animalia-repartos && git log --oneline -1 && git status -sb
 ```
 
-Esperado: MySQL 8, Repartos en `88b3cb7`. La app nueva pide Node 20.9 o más: el 12/12 el servidor tenía 20.20.2, con 4,8 GB de memoria libre y el puerto 4300 disponible.
+La app nueva pide Node 20.9 o más.
 
-## 1. Panel de horarios (primero)
+## 1. Panel de horarios
 
-Clave compartida entre las dos apps (se genera y se guarda sola, no se muestra):
+Clave para que Repartos sepa quién está de cajero (se genera y se guarda sola):
 
 ```bash
-K=$(openssl rand -hex 32)
-printf '\nCAJA_API_KEY=%s\n' "$K" >> /var/www/panel-animalia/.env
-printf '\nPANEL_URL=http://127.0.0.1:8000\nPANEL_CAJA_API_KEY=%s\n' "$K" >> /var/www/animalia-repartos/backend/.env
-unset K
+printf '\nCAJA_API_KEY=%s\n' "$(openssl rand -hex 32)" >> /var/www/panel-animalia/.env
 ```
 
 ```bash
 cd /var/www/panel-animalia && bash deploy/update.sh
 ```
 
-Verificar (tiene que responder con `motivo`):
+## 2. Instalar la app nueva
 
 ```bash
-curl -s -H "X-API-Key: $(grep '^CAJA_API_KEY=' /var/www/panel-animalia/.env | cut -d= -f2)" http://127.0.0.1:8000/api/caja/responsable; echo
+cd /var/www/animalia-repartos && git fetch && git show origin/main:deploy/paralelo.sh > /root/paralelo.sh
 ```
-
-## 2. Repartos: respaldo
 
 ```bash
-cp /var/www/animalia-repartos/backend/.env /root/repartos.env.bak
-mysqldump --no-tablespaces -u animalia -p animalia_repartos > /root/repartos_antes_auditoria.sql
-ls -lh /root/repartos_antes_auditoria.sql
+bash /root/paralelo.sh
 ```
 
-El archivo tiene que pesar más que 0.
+Pregunta el usuario y la contraseña de la API del sistema (lista de productos). Hace solo: carpeta aparte
+(`/var/www/animalia-repartos-nuevo`), copia de la configuración, **copia de seguridad de la base** en `/root/`,
+cambios en la base, servidor nuevo (3001), pantalla nueva (4300) y puerto 8443. Si se corta, se puede correr de nuevo.
 
-## 3. Repartos: traer el código
+Al final todas las líneas tienen que decir `200`. Si desde tu PC no abre `https://2.25.163.61:8443`, hay que
+habilitar el puerto **8443 TCP** en el firewall del panel de Hostinger.
+
+El navegador avisa que la conexión "no es privada" porque el certificado es del dominio, no de la IP:
+**Avanzado → Continuar**. La conexión va cifrada igual.
+
+## 3. Probar en la nueva
+
+1. Entrar (se inicia sesión aparte) y ver que están los pedidos del día.
+2. Con un pedido de prueba: armar ruta, cargar, entregar, finalizar, pasar a sistema y cerrar.
+3. Imprimir en la térmica, abrir la vista del chofer en un celular, pegar un WhatsApp en Carga manual,
+   crear un usuario y bajar un Excel.
+
+Para traer correcciones que se suban después: `bash /var/www/animalia-repartos-nuevo/deploy/paralelo.sh`
+
+## 4. Pasar a la nueva
 
 ```bash
-cd /var/www/animalia-repartos
-git stash push -m "cambios vps antes de auditoria"
-git pull origin main
-git log --oneline -1
+bash /var/www/animalia-repartos-nuevo/deploy/pasar-a-nueva.sh
 ```
 
-## 4. Repartos: migraciones (una sola vez cada una)
+**Volver a la actual** (un minuto, sin tocar la base):
 
 ```bash
-cd /var/www/animalia-repartos
-mysql -u animalia -p animalia_repartos < database/migrations/007_order_events.sql
-mysql -u animalia -p animalia_repartos < database/migrations/008_system_entry_and_route_close.sql
-mysql -u animalia -p animalia_repartos < database/migrations/009_system_products.sql
+bash /var/www/animalia-repartos-nuevo/deploy/volver-a-vieja.sh
 ```
 
-## 5. Repartos: clave de la API de lectura
+## 5. WooCommerce: snippets nuevos y cambio de clave
 
-```bash
-printf 'READ_API_KEY=%s\n' "$(openssl rand -hex 32)" >> /var/www/animalia-repartos/backend/.env
-```
+Solo después de pasar a la nueva y comprobar que los pedidos de la web siguen entrando.
 
-Para copiarla y dársela a Sebastián por un canal privado:
-
-```bash
-grep '^READ_API_KEY=' /var/www/animalia-repartos/backend/.env
-```
-
-## 5b. Repartos: usuario de la API del sistema (lista de productos)
-
-Abrir el archivo y agregar al final las dos líneas, con la contraseña entre comillas simples:
-
-```bash
-nano /var/www/animalia-repartos/backend/.env
-```
-
-```
-SYSTEM_API_USER=el_usuario
-SYSTEM_API_PASSWORD='la_contraseña'
-```
-
-Guardar con Ctrl+O, Enter, y salir con Ctrl+X. La lista se baja sola al reiniciar.
-
-## 5c. Regla de Retiros
-
-No hay que configurar nada. Un retiro no se puede marcar como "Retirado" sin pasarlo a sistema (los pagados quedan marcados solos), y las dos apps (actual y nueva) tienen la casilla. Si hiciera falta apagar la regla: `RETIROS_EXIGE_SISTEMA=no` en `backend/.env` y reiniciar.
-
-## 6. Repartos: compilar y reiniciar
-
-```bash
-cd /var/www/animalia-repartos/frontend && NG_CLI_ANALYTICS=false npm run build
-pm2 restart animalia-repartos && pm2 logs animalia-repartos --lines 15 --nostream
-```
-
-## 7. Probar
-
-1. Entrar a https://reparto.animalia.com.ar y recargar con Ctrl+F5.
-2. Ver que abre **Informes** y que los pedidos del día se ven.
-3. Con un pedido de prueba: armar ruta, cargar, entregar, finalizar, pasar a sistema y cerrar.
-4. En Informes, tocar el pedido: el historial tiene que mostrar "caja: <nombre>".
-
-## 7b. App nueva (Next)
-
-Se hace **después** de comprobar que la actual anda (pasos 6 y 7):
-
-```bash
-bash /var/www/animalia-repartos/deploy/publicar-next.sh
-```
-
-Instala, compila, enciende la app nueva aparte y recién ahí cambia en nginx el bloque `location /` (guarda el original en `/root/nginx-reparto.bak`). Si algo falla, se sigue viendo la actual. Al final imprime cinco direcciones: todas tienen que decir `200`.
-
-**Volver a la app actual** (un minuto, sin tocar la base):
-
-```bash
-bash /var/www/animalia-repartos/deploy/volver-angular.sh
-```
-
-## 8. WooCommerce: snippets nuevos y cambio de clave
-
-Con la app ya publicada y los pedidos entrando con los snippets actuales:
-
-1. En el servidor: `bash /var/www/animalia-repartos/deploy/cambiar-clave.sh` (muestra la clave nueva; la anterior sigue sirviendo).
-2. En WordPress, reemplazar cada snippet por `docs/woocommerce-nuevo-reparto.php` y `docs/woocommerce-nuevo-retiros.php`, pegando la clave en `CLAVE_AQUI`.
+1. `bash /var/www/animalia-repartos-nuevo/deploy/cambiar-clave.sh` (muestra la clave nueva; la anterior sigue sirviendo).
+2. En WordPress, reemplazar cada snippet por `docs/woocommerce-nuevo-reparto.php` y `docs/woocommerce-nuevo-retiros.php`,
+   pegando la clave en `CLAVE_AQUI`.
 3. Un pedido de prueba de cada uno: tienen que entrar, con el código del producto.
-4. Dar de baja la anterior: `bash /var/www/animalia-repartos/deploy/cambiar-clave.sh cerrar`.
+4. `bash /var/www/animalia-repartos-nuevo/deploy/cambiar-clave.sh cerrar`
 
-## Volver atrás
+Después de cambiar la clave, para volver a la app anterior además hay que copiarle la clave nueva a su `.env`
+o volver a poner los snippets viejos: la anterior no conoce la clave nueva.
 
-Si el problema es solo la pantalla nueva, alcanza con `volver-angular.sh` (paso 7b). Para volver también el servidor a la versión anterior, correr primero ese script y después:
+## Cuando ya esté firme (unos días después)
+
+El servidor viejo queda encendido por si hay que volver. Para apagarlo: `pm2 stop animalia-repartos; pm2 save`.
+La carpeta vieja no se borra.
+
+## Clave para leer datos (Sebastián)
+
+Para copiarla y dársela por un canal privado:
 
 ```bash
-cd /var/www/animalia-repartos
-pm2 delete animalia-repartos-web; pm2 save
-git checkout 88b3cb7 && git stash apply
-cd frontend && NG_CLI_ANALYTICS=false npm run build && pm2 restart animalia-repartos
+grep '^READ_API_KEY=' /var/www/animalia-repartos-nuevo/backend/.env
 ```
-
-Las columnas y la tabla nuevas pueden quedar en la base: la versión anterior las ignora.
