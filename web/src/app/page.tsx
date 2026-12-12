@@ -17,10 +17,10 @@ export default function HomePage() {
   const user = useUser();
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-7 py-4 md:py-8">
-      <header className="grid justify-items-center gap-2 text-center">
+    <div className="mx-auto grid max-w-6xl gap-5">
+      <header className="grid justify-items-center gap-1 text-center">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo-animalia.png" alt="Animalia - Veterinaria & Boutique" className="w-52 max-w-[65%]" />
+        <img src="/logo-animalia.png" alt="Animalia - Veterinaria & Boutique" className="-mt-6 -mb-3 w-52 max-w-[65%]" />
         <h1 className="text-2xl font-bold md:text-3xl">Hola, {user?.name}</h1>
         <p className="text-muted">¿Qué vas a hacer?</p>
       </header>
