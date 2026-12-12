@@ -207,7 +207,7 @@ export function OrderDrawer({ order, fallbackDate, onClose, onSaved }: {
           {error && <p className="text-sm text-brand">{error}</p>}
           <div className="sticky bottom-0 -mx-6 -mb-6 flex gap-2 border-t border-line bg-panel px-6 py-4">
             <button type="submit" className="btn" disabled={saving}>{saving ? "Guardando…" : "Guardar cambios"}</button>
-            <a className="btn btn-ghost" target="_blank" rel="noopener" href={`http://localhost:4200/imprimir/pedido/${order.id}`}>
+            <a className="btn btn-ghost" target="_blank" rel="noopener" href={`/imprimir/pedido/${order.id}`}>
               <Printer size={14} /> Imprimir
             </a>
             <button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button>

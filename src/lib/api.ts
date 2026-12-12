@@ -76,3 +76,14 @@ export const query = (filters: Record<string, string>) => {
   Object.entries(filters).forEach(([key, value]) => value && params.set(key, value));
   return params.toString();
 };
+
+export async function downloadFile(path: string, filename: string) {
+  const response = await fetch(`/api${path}`, { headers: { Authorization: `Bearer ${getToken()}` }, cache: "no-store" });
+  if (!response.ok) throw new ApiError("No se pudo exportar.", response.status);
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}

@@ -75,7 +75,7 @@ export default function RepartosPage() {
         : await api<Route>("/routes", { method: "POST", body: { route_date: date, name: `Reparto ${date}`, order_ids } });
       setSelected(new Set());
       setTargetRoute("");
-      setMessage(`Listo: ${order_ids.length} pedido(s) en la ruta #${targetRoute || route.id}. La ruta se maneja por ahora en la app actual.`);
+      setMessage(`Listo: ${order_ids.length} pedido(s) en la ruta #${targetRoute || route.id}. Se ve en Rutas.`);
       load();
     } catch (problem) {
       setMessage(problem instanceof ApiError ? problem.message : "No se pudo armar la ruta.");
@@ -216,7 +216,7 @@ export default function RepartosPage() {
                   </td>
                   <td className="px-1 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                     <a className="btn btn-ghost p-1.5" href={mapsUrl(order)} target="_blank" rel="noopener" title="Abrir en Google Maps"><MapPin size={14} /></a>{" "}
-                    <a className="btn btn-ghost p-1.5" href={`http://localhost:4200/imprimir/pedido/${order.id}`} target="_blank" rel="noopener" title="Imprimir recibo"><Printer size={14} /></a>
+                    <a className="btn btn-ghost p-1.5" href={`/imprimir/pedido/${order.id}`} target="_blank" rel="noopener" title="Imprimir recibo"><Printer size={14} /></a>
                   </td>
                   <td className="px-2.5 text-xs tabular-nums">{order.phone || "—"}</td>
                   <td className="w-full max-w-0 px-2.5"><ProductSummary summary={order.products_summary} /></td>

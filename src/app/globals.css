@@ -78,3 +78,23 @@ body {
   .btn-ghost:hover:not(:disabled) { background: var(--color-line); }
   .label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--color-muted); }
 }
+
+/* Ticket térmico 80 mm */
+.ticket {
+  width: 76mm;
+  margin: 20px auto;
+  padding: 4px;
+  background: #fff;
+  color: #000;
+  font: 900 10pt/1.2 "Courier New", Consolas, monospace;
+  -webkit-text-stroke: 0.18px #000;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.ticket h1 { text-align: center; font-size: 12pt; margin-bottom: 4px; }
+.ticket h2 { margin-top: 3px; }
+@page { size: 80mm auto; margin: 2mm; }
+@media print {
+  body { background: #fff; }
+  .ticket { width: 100%; margin: 0; padding: 0; }
+}

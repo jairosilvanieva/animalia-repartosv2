@@ -23,7 +23,7 @@ export default function LoginPage() {
         body: { email: form.get("email"), password: form.get("password") },
       });
       setSession(data.token, data.user);
-      router.replace("/repartos");
+      router.replace(data.user.role === "chofer" ? "/chofer" : "/repartos");
     } catch {
       setError("Email o contraseña incorrectos.");
       setLoading(false);
