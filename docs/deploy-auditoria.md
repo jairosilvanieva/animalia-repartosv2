@@ -91,6 +91,16 @@ SYSTEM_API_PASSWORD='la_contraseña'
 
 Guardar con Ctrl+O, Enter, y salir con Ctrl+X. La lista se baja sola al reiniciar.
 
+## 5c. Repartos: regla de Retiros
+
+Con la app nueva no hay que configurar nada: un retiro no se puede marcar como "Retirado" sin pasarlo a sistema (los pagados quedan marcados solos).
+
+**Si el lunes sale la app actual (Angular)**, hay que desactivar la regla, porque esa pantalla no tiene el boton de sistema en Retiros y no se podria retirar nada sin pagar:
+
+```bash
+printf 'RETIROS_EXIGE_SISTEMA=no\n' >> /var/www/animalia-repartos/backend/.env
+```
+
 ## 6. Repartos: compilar y reiniciar
 
 ```bash
