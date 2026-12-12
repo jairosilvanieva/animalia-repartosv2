@@ -1,7 +1,12 @@
 import { pool, withTransaction } from '../config/db.js';
+import { SYSTEM_ACTOR, diffFields, nowArgentina, recordEvent } from './auditService.js';
 
+const AUTO_ENTRY_NAME = 'Automático (entró pago)';
+
+// system_entered_at se guarda en hora de Argentina: se entrega con la zona explicita.
 const ORDER_COLUMNS = `
-  o.*, s.name AS store_name
+  o.*, s.name AS store_name,
+  DATE_FORMAT(o.system_entered_at, '%Y-%m-%dT%H:%i:%s-03:00') AS system_entered_at
 `;
 
 const ORDER_LIST_COLUMNS = `
@@ -29,6 +34,8 @@ export async function listOrders(filters = {}) {
     // Sin filtro por estado.
   } else if (filters.status === 'finalizados') {
     where.push("o.status IN ('entregado', 'cancelado')");
+  } else if (filters.status === 'pendiente_reparto') {
+    where.push("o.status IN ('pendiente', 'no_entregado', 'faltan_productos')");
   } else if (filters.status) {
     where.push('o.status = :status');
     params.status = filters.status;
@@ -116,7 +123,7 @@ export async function getOrder(id) {
   return { ...orders[0], items };
 }
 
-export async function createManualOrder(payload) {
+export async function createManualOrder(payload, actor = SYSTEM_ACTOR) {
   const paymentMethod = normalizePaymentMethod(payload.forma_pago);
   const total = Number(payload.total ?? payload.importe_a_cobrar ?? 0);
   const paymentStatus = payload.pagado ? 'cobrado' : 'a_cobrar';
@@ -144,7 +151,7 @@ export async function createManualOrder(payload) {
     longitude: payload.longitude || null,
     status: payload.estado || 'pendiente',
     items: normalizeManualItems(payload.productos)
-  });
+  }, actor);
 }
 
 export async function createWooCommerceOrder(payload) {
@@ -210,10 +217,10 @@ export async function createWooCommerceOrder(payload) {
     woocommerce_status: payload.estado_woocommerce,
     store_id: storeId,
     items: normalizeWooItems(payload.productos)
-  });
+  }, SYSTEM_ACTOR);
 }
 
-export async function updateOrder(id, payload) {
+export async function updateOrder(id, payload, actor = SYSTEM_ACTOR) {
   const allowed = [
     'customer_name',
     'scheduled_delivery_date',
@@ -234,7 +241,6 @@ export async function updateOrder(id, payload) {
     'time_window_start',
     'time_window_end',
     'priority',
-    'facturado',
     'status',
     'store_id',
     'latitude',
@@ -243,19 +249,61 @@ export async function updateOrder(id, payload) {
 
   const existing = await getOrder(id);
   if (!existing) return null;
+
+  // Una hora vacia es "sin horario": sin esto MySQL la guardaba como 00:00.
+  for (const field of ['time_window_start', 'time_window_end']) {
+    if (payload[field] === '') payload = { ...payload, [field]: null };
+  }
   const shouldUpdateItems = Object.prototype.hasOwnProperty.call(payload, 'items');
 
   const fields = allowed.filter((field) => Object.prototype.hasOwnProperty.call(payload, field));
   if (!fields.length && !shouldUpdateItems) return getOrder(id);
 
+  const newItems = shouldUpdateItems
+    ? keepPrices(existing.items, normalizeManualItems(payload.items))
+    : null;
+
   await withTransaction(async (connection) => {
+    // Auditoria: que cambio exactamente (antes/despues), calculado contra lo que habia guardado.
+    const changes = diffFields(existing, payload, fields) || { before: {}, after: {} };
+    if (shouldUpdateItems) {
+      const beforeItems = summarizeItems(existing.items);
+      const afterItems = summarizeItems(newItems);
+      if (JSON.stringify(beforeItems) !== JSON.stringify(afterItems)) {
+        changes.before.items = beforeItems;
+        changes.after.items = afterItems;
+      }
+    }
+    // Si se habia marcado solo por entrar pago y ahora deja de estar cobrado, se quita la marca.
+    const revertAutoEntry = changes.after.payment_status
+      && changes.after.payment_status !== 'cobrado'
+      && existing.system_entered_by_name === AUTO_ENTRY_NAME;
+    if (revertAutoEntry) {
+      await connection.execute(
+        'UPDATE orders SET facturado = 0, system_entered_at = NULL, system_entered_by_name = NULL WHERE id = :id',
+        { id }
+      );
+      changes.before.facturado = true;
+      changes.after.facturado = false;
+    }
+
+    if (Object.keys(changes.after).length) {
+      await recordEvent({
+        orderId: id,
+        type: changes.after.status === 'cancelado' ? 'cancelado' : 'editado',
+        actor,
+        before: changes.before,
+        after: changes.after
+      }, connection);
+    }
+
     if (fields.length) {
       const setSql = fields.map((field) => `${field} = :${field}`).join(', ');
       await connection.execute(`UPDATE orders SET ${setSql} WHERE id = :id`, cleanParams({ ...payload, id }));
     }
 
     if (shouldUpdateItems) {
-      const items = normalizeManualItems(payload.items);
+      const items = newItems;
       await connection.execute('DELETE FROM order_items WHERE order_id = :id', { id });
 
       for (const item of items) {
@@ -277,7 +325,7 @@ export async function updateOrder(id, payload) {
   return getOrder(id);
 }
 
-async function createOrder(order) {
+async function createOrder(order, actor = SYSTEM_ACTOR) {
   const orderId = await withTransaction(async (connection) => {
     const params = cleanParams({
       woocommerce_order_id: null,
@@ -327,6 +375,16 @@ async function createOrder(order) {
     );
 
     const orderId = result.insertId;
+
+    // Los repartos que entran ya pagos quedan marcados como pasados a sistema.
+    const autoEntered = params.tipo === 'reparto' && params.payment_status === 'cobrado';
+    if (autoEntered) {
+      await connection.execute(
+        `UPDATE orders SET facturado = 1, system_entered_at = :now, system_entered_by_name = :name WHERE id = :orderId`,
+        { now: nowArgentina(), name: AUTO_ENTRY_NAME, orderId }
+      );
+    }
+
     for (const item of order.items || []) {
       await connection.execute(
         `INSERT INTO order_items (order_id, product_name, quantity, unit_price, total)
@@ -341,10 +399,53 @@ async function createOrder(order) {
       );
     }
 
+    await recordEvent({
+      orderId,
+      type: 'creado',
+      actor,
+      after: {
+        origin: order.origin,
+        tipo: order.tipo,
+        order_number: order.order_number || null,
+        customer_name: order.customer_name,
+        address: order.address,
+        total: order.total,
+        payment_method: order.payment_method,
+        payment_status: order.payment_status,
+        status: order.status,
+        facturado: autoEntered,
+        scheduled_delivery_date: order.scheduled_delivery_date,
+        items: summarizeItems(order.items)
+      }
+    }, connection);
+
     return orderId;
   });
 
   return getOrder(orderId);
+}
+
+// El formulario de edicion manda los productos sin precio: conservar el que ya tenian.
+function keepPrices(previous = [], next = []) {
+  const pool = [...(previous || [])];
+  const key = (item) => String(item.product_name || '').trim().toLowerCase();
+  return next.map((item) => {
+    const index = pool.findIndex((old) => key(old) === key(item));
+    if (index === -1) return item;
+    const [old] = pool.splice(index, 1);
+    if (Number(item.unit_price || 0) || !Number(old.unit_price || 0)) return item;
+    const unitPrice = Number(old.unit_price);
+    return { ...item, unit_price: unitPrice, total: unitPrice * Number(item.quantity || 1) };
+  });
+}
+
+// Version resumida de los productos para guardar en auditoria.
+function summarizeItems(items = []) {
+  return (items || []).map((item) => ({
+    product_name: item.product_name,
+    quantity: Number(item.quantity || 1),
+    unit_price: Number(item.unit_price || 0)
+  }));
 }
 
 // Mapea el nombre del método de envío de WooCommerce al store_id correspondiente.

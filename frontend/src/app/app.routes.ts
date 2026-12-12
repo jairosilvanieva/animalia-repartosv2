@@ -6,12 +6,12 @@ import { DriverComponent } from './pages/driver/driver.component';
 import { LoginComponent } from './pages/login/login.component';
 import { RouteReviewComponent } from './pages/route-review/route-review.component';
 import { DriverRoutesComponent } from './pages/driver-routes/driver-routes.component';
-import { HistoryComponent } from './pages/history/history.component';
 import { RoutesComponent } from './pages/routes/routes.component';
 import { UsersComponent } from './pages/users/users.component';
 import { PrintOrderComponent } from './pages/print-order/print-order.component';
 import { PrintRouteComponent } from './pages/print-route/print-route.component';
 import { RetirosComponent } from './pages/retiros/retiros.component';
+import { ReportsComponent } from './pages/reports/reports.component';
 import { adminGuard, authGuard, staffGuard } from './core/auth.guard';
 
 export const routes: Routes = [
@@ -24,8 +24,9 @@ export const routes: Routes = [
   { path: 'repartos', component: AdminComponent, canActivate: [staffGuard] },
   { path: 'cargar', component: ManualOrderComponent, canActivate: [staffGuard] },
   { path: 'rutas', component: RoutesComponent, canActivate: [staffGuard] },
-  { path: 'historial', component: HistoryComponent, canActivate: [staffGuard] },
+  { path: 'historial', redirectTo: 'informes' },
   { path: 'ruta/:routeId', component: RouteReviewComponent, canActivate: [staffGuard] },
+  { path: 'informes', component: ReportsComponent, canActivate: [staffGuard] },
 
   // Módulo Retiros
   { path: 'retiros', component: RetirosComponent, canActivate: [staffGuard] },

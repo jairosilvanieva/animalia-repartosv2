@@ -25,7 +25,7 @@ import { filter } from 'rxjs';
             <a routerLink="/repartos">Pedidos</a>
             <a routerLink="/cargar">Carga manual</a>
             <a routerLink="/rutas">Rutas</a>
-            <a routerLink="/historial">Historial</a>
+            <a routerLink="/informes">Informes</a>
           </ng-container>
 
           <!-- Links de Retiros -->
@@ -103,7 +103,7 @@ export class AppComponent {
     this.router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe((e: any) => {
       const url: string = e.urlAfterRedirects || e.url;
       this.isHome    = url === '/' || url === '';
-      this.inRepartos = url.startsWith('/repartos') || url.startsWith('/cargar') || url.startsWith('/rutas') || url.startsWith('/historial') || url.startsWith('/ruta/') || url.startsWith('/imprimir/');
+      this.inRepartos = url.startsWith('/repartos') || url.startsWith('/cargar') || url.startsWith('/rutas') || url.startsWith('/historial') || url.startsWith('/informes') || url.startsWith('/ruta/') || url.startsWith('/imprimir/');
       this.inRetiros  = url.startsWith('/retiros');
     });
   }

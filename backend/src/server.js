@@ -9,6 +9,8 @@ import orderRoutes from './routes/orders.routes.js';
 import routeRoutes from './routes/routes.routes.js';
 import chatRoutes from './routes/chat.routes.js';
 import userRoutes from './routes/users.routes.js';
+import reportRoutes from './routes/reports.routes.js';
+import readApiRoutes from './routes/readApi.routes.js';
 
 const app = express();
 
@@ -25,6 +27,8 @@ app.use('/api/orders', orderRoutes);
 app.use('/api/routes', routeRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/reports', reportRoutes);
+app.use('/api/lectura', readApiRoutes);
 
 app.use((error, req, res, next) => {
   if (error instanceof ZodError) {

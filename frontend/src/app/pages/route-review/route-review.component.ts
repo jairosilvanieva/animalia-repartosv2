@@ -18,7 +18,11 @@ import { addressForMapsQuery } from '../../shared/address';
           <p>{{ currentRoute.stops.length }} pedidos seleccionados - {{ statusLabel(currentRoute.status) }}</p>
           <small *ngIf="currentRoute.status === 'borrador'">Podes dejar esta tanda preparada mientras otra ruta esta en curso. El chofer la ve recien cuando la cargas a camioneta.</small>
           <small *ngIf="currentRoute.status === 'activa'">Esta ruta ya esta cargada en camioneta.</small>
-          <small *ngIf="currentRoute.status === 'finalizada'">Esta ruta ya fue finalizada.</small>
+          <small *ngIf="currentRoute.status === 'finalizada' && !currentRoute.closed_at">El chofer finalizo la ruta. Falta el cierre de caja.</small>
+          <small *ngIf="currentRoute.closed_at">
+            ✓ Cerrada por {{ currentRoute.closed_by_name }} el {{ currentRoute.closed_at | date:'dd/MM HH:mm' }}
+            <ng-container *ngIf="currentRoute.closed_cashier_name"> · caja: {{ currentRoute.closed_cashier_name }}</ng-container>
+          </small>
         </div>
         <div class="actions">
           <a [href]="mapsRouteUrl(currentRoute)" target="_blank">Ver ruta en Maps</a>
@@ -27,12 +31,25 @@ import { addressForMapsQuery } from '../../shared/address';
           <button type="button" *ngIf="currentRoute.status === 'activa'" [disabled]="!canFinish(currentRoute)" (click)="finish(currentRoute.id)">Finalizar ruta</button>
           <a *ngIf="currentRoute.status === 'activa'" [routerLink]="'/chofer/' + currentRoute.id">Vista chofer</a>
           <span class="driver-wait" *ngIf="currentRoute.status === 'borrador'">Vista chofer bloqueada</span>
-          <span class="driver-wait" *ngIf="currentRoute.status === 'finalizada'">Ruta finalizada</span>
+          <span class="driver-wait" *ngIf="currentRoute.status === 'finalizada' && currentRoute.closed_at">Ruta cerrada</span>
         </div>
         <p class="message" *ngIf="message()">{{ message() }}</p>
       </div>
 
-      <article class="stop" *ngFor="let stop of currentRoute.stops; let i = index" [class]="'stop-' + stop.status">
+      <!-- Cierre de caja: local confirma que los pedidos sin cobrar fueron pasados a sistema -->
+      <div class="panel close-box" *ngIf="currentRoute.status === 'finalizada' && !currentRoute.closed_at">
+        <div>
+          <strong>Cierre de caja</strong>
+          <p *ngIf="pendingSystem(currentRoute).length">
+            Faltan {{ pendingSystem(currentRoute).length }} pedido(s) por pasar a sistema:
+            {{ pendingNames(currentRoute) }}
+          </p>
+          <p *ngIf="!pendingSystem(currentRoute).length">Todo pasado a sistema. Ya se puede cerrar la ruta.</p>
+        </div>
+        <button type="button" [disabled]="pendingSystem(currentRoute).length > 0" (click)="close(currentRoute.id)">Cerrar ruta</button>
+      </div>
+
+      <article class="stop" *ngFor="let stop of currentRoute.stops; let i = index" [class]="'stop-' + stop.status" [class.needs-system]="needsSystem(currentRoute, stop)">
         <div class="reorder" *ngIf="canReorder(currentRoute)">
           <button type="button" class="rb" [disabled]="i === 0" (click)="moveStop(currentRoute, i, -1); $event.stopPropagation()" title="Subir">▲</button>
           <button type="button" class="rb" [disabled]="i === currentRoute.stops.length - 1" (click)="moveStop(currentRoute, i, 1); $event.stopPropagation()" title="Bajar">▼</button>
@@ -49,8 +66,16 @@ import { addressForMapsQuery } from '../../shared/address';
             <span class="addr">{{ stop.address }}</span>
             <span class="meta">{{ timeLabel(stop) }} · {{ stop.payment_method || 'Sin pago' }} · $ {{ stopTotal(stop) | number:'1.0-0' }}</span>
           </div>
+          <div class="done-col">
           <div class="delivered" *ngIf="stop.status === 'entregado' && stop.delivered_at">
             ✓ Entregado {{ stop.delivered_at | date:'dd/MM HH:mm' }}
+          </div>
+          <div class="sys" *ngIf="stop.status === 'entregado' && stop.requires_system_entry && currentRoute.status !== 'borrador'">
+            <button type="button" class="sys-btn" [class.sys-done]="stop.facturado" (click)="toggleSystem(currentRoute, stop)">
+              {{ stop.facturado ? '✓ Pasado a sistema' : 'Pasar a sistema' }}
+            </button>
+            <small *ngIf="stop.facturado && stop.system_entered_by_name">{{ stop.system_entered_by_name }} · {{ stop.system_entered_at | date:'dd/MM HH:mm' }}</small>
+          </div>
           </div>
           <div *ngIf="stop.customer_note" class="cust-note">
             💬 <span>{{ stop.customer_note }}</span>
@@ -178,7 +203,8 @@ import { addressForMapsQuery } from '../../shared/address';
       border-radius: 8px;
       padding: .55rem .7rem;
     }
-    .stop.stop-entregado { opacity: .5; }
+    .stop.stop-entregado { opacity: .75; }
+    .stop.stop-entregado.needs-system { opacity: 1; border-color: var(--naranja); }
     .stop.stop-no_entregado { border-color: var(--st-no_entregado); }
     .stop-order {
       width: 22px;
@@ -193,7 +219,26 @@ import { addressForMapsQuery } from '../../shared/address';
       font-size: 11px;
       margin-top: 1px;
     }
-    .stop-body { display: grid; gap: .2rem; min-width: 0; }
+    .reorder { grid-column: 1; }
+    .stop-order { grid-column: 2; }
+    .stop-body { grid-column: 3; display: grid; gap: .2rem; min-width: 0; }
+    .done-col { display: grid; gap: 2px; justify-items: start; align-content: start; }
+    /* En pantallas anchas la info se reparte en columnas en vez de apilarse. */
+    @media (min-width: 900px) {
+      .stop-body {
+        grid-template-columns: minmax(180px, 1fr) minmax(240px, 2fr) minmax(280px, 1.4fr) auto;
+        grid-template-areas: "top mid done links" "note note note note";
+        column-gap: 16px;
+        align-items: center;
+      }
+      .row-top { grid-area: top; flex-direction: column; align-items: flex-start; gap: 2px; }
+      .row-mid { grid-area: mid; }
+      .done-col { grid-area: done; }
+      .links { grid-area: links; justify-content: flex-end; margin-top: 0; }
+      .cust-note { grid-area: note; }
+      .delivered, .sys { margin-top: 0; }
+      .sys-btn { white-space: nowrap; }
+    }
     .row-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
     .row-top strong { font-weight: 600; font-size: 13px; color: var(--texto); }
     .pay { font-size: 11px; color: var(--st-entregado); font-weight: 600; white-space: nowrap; }
@@ -217,6 +262,14 @@ import { addressForMapsQuery } from '../../shared/address';
       margin-top: 4px;
     }
     .cust-note span { color: var(--texto); font-weight: 500; line-height: 1.3; }
+    .close-box { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; border-color: var(--naranja); }
+    .close-box p { margin-top: 2px; }
+    .sys { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+    .sys-btn {
+      background: var(--panel-2); color: var(--naranja); border: 1px solid var(--naranja);
+      border-radius: 5px; padding: .25rem .6rem; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .sys-btn.sys-done { color: var(--st-entregado); border-color: var(--st-entregado); }
     .reorder { display: grid; gap: 2px; margin-top: 0; }
     .rb {
       width: 22px; height: 18px;
@@ -286,7 +339,8 @@ import { addressForMapsQuery } from '../../shared/address';
     @media (max-width: 760px) {
       .head { align-items: stretch; flex-direction: column; }
       .stop { grid-template-columns: 36px 1fr; }
-      .stop a { grid-column: 2; }
+      .stop-order { grid-column: 1; }
+      .stop-body, .reorder { grid-column: 2; }
     }
   `]
 })
@@ -344,6 +398,41 @@ export class RouteReviewComponent implements OnInit {
     this.api.finishRoute(routeId).subscribe({
       next: (route) => this.route.set(route),
       error: (error) => this.message.set(error.error?.error || 'No se pudo finalizar la ruta.')
+    });
+  }
+
+  // Entregado, salio sin cobrar y todavia no paso a sistema: se resalta.
+  needsSystem(route: any, stop: any) {
+    return route?.status !== 'borrador' && stop.status === 'entregado' && !!stop.requires_system_entry && !stop.facturado;
+  }
+
+  pendingSystem(route: any) {
+    return (route?.stops || []).filter((s: any) => s.status === 'entregado' && s.requires_system_entry && !s.facturado);
+  }
+
+  pendingNames(route: any) {
+    return this.pendingSystem(route).map((s: any) => s.customer_name).join(', ');
+  }
+
+  toggleSystem(route: any, stop: any) {
+    const request = stop.facturado ? this.api.unmarkSystemEntry(stop.order_id) : this.api.markSystemEntry(stop.order_id);
+    this.message.set('');
+    request.subscribe({
+      next: (order: any) => {
+        const stops = route.stops.map((s: any) => s.id === stop.id
+          ? { ...s, facturado: order.facturado, system_entered_at: order.system_entered_at, system_entered_by_name: order.system_entered_by_name }
+          : s);
+        this.route.set({ ...route, stops });
+      },
+      error: (e) => this.message.set(e.error?.error || 'No se pudo actualizar "pasado a sistema".')
+    });
+  }
+
+  close(routeId: number) {
+    this.message.set('');
+    this.api.closeRoute(routeId).subscribe({
+      next: (route) => this.route.set(route),
+      error: (e) => this.message.set(e.error?.error || 'No se pudo cerrar la ruta.')
     });
   }
 

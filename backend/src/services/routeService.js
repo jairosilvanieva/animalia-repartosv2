@@ -1,7 +1,8 @@
 import { pool, withTransaction } from '../config/db.js';
 import { notifyRouteOnTheWay } from './aokiService.js';
+import { SYSTEM_ACTOR, actorFromUser, recordEvent } from './auditService.js';
 
-export async function createRoute(payload) {
+export async function createRoute(payload, actor = SYSTEM_ACTOR) {
   const orderIds = (payload.order_ids || []).map(Number).filter(Boolean);
   if (!orderIds.length) {
     const error = new Error('Selecciona al menos un pedido.');
@@ -65,6 +66,13 @@ export async function createRoute(payload) {
          VALUES (:routeId, :orderId, :stopOrder)`,
         { routeId, orderId: order.id, stopOrder: index + 1 }
       );
+      await recordEvent({
+        orderId: order.id,
+        routeId,
+        type: 'agregado_a_ruta',
+        actor,
+        after: { route_name: payload.name || `Reparto ${payload.route_date}`, stop_order: index + 1 }
+      }, connection);
     }
 
     return routeId;
@@ -121,13 +129,19 @@ export async function listRoutes(filters = {}) {
 }
 
 export async function getRoute(id) {
-  const [routes] = await pool.execute('SELECT * FROM delivery_routes WHERE id = :id', { id });
+  const [routes] = await pool.execute(
+    `SELECT dr.*, DATE_FORMAT(dr.closed_at, '%Y-%m-%dT%H:%i:%s-03:00') AS closed_at
+       FROM delivery_routes dr WHERE dr.id = :id`,
+    { id }
+  );
   if (!routes.length) return null;
 
   const [stops] = await pool.execute(
     `SELECT rs.*, o.customer_name, o.phone, o.address, o.between_streets, o.payment_method,
             o.payment_status, o.amount_to_collect, o.total, o.internal_notes, o.time_condition, o.time_window_start,
-            o.time_window_end, o.latitude, o.longitude
+            o.time_window_end, o.latitude, o.longitude,
+            o.facturado, o.requires_system_entry, o.system_entered_by_name,
+            DATE_FORMAT(o.system_entered_at, '%Y-%m-%dT%H:%i:%s-03:00') AS system_entered_at
      FROM route_stops rs
      JOIN orders o ON o.id = rs.order_id
      WHERE rs.route_id = :id
@@ -138,7 +152,7 @@ export async function getRoute(id) {
   return { ...routes[0], stops };
 }
 
-export async function startRoute(id) {
+export async function startRoute(id, actor = SYSTEM_ACTOR) {
   const route = await getRoute(id);
   if (!route) return null;
   if (route.status !== 'borrador') {
@@ -163,6 +177,23 @@ export async function startRoute(id) {
        WHERE rs.route_id = :id AND o.status IN ('pendiente', 'no_entregado')`,
       { id }
     );
+    // Congelar que pedidos deben pasarse a sistema: los que salen sin estar cobrados.
+    await connection.execute(
+      `UPDATE orders o
+       JOIN route_stops rs ON rs.order_id = o.id
+       SET o.requires_system_entry = IF(o.payment_status = 'cobrado', 0, 1)
+       WHERE rs.route_id = :id`,
+      { id }
+    );
+    for (const stop of route.stops) {
+      await recordEvent({
+        orderId: stop.order_id,
+        routeId: id,
+        type: 'salio_en_ruta',
+        actor,
+        after: { route_name: route.name, stop_order: stop.stop_order }
+      }, connection);
+    }
   });
 
   const updated = await getRoute(id);
@@ -178,6 +209,7 @@ export async function startRoute(id) {
 }
 
 export async function finishRoute(id, currentUser) {
+  const actor = actorFromUser(currentUser);
   const route = await getRoute(id);
   if (!route) return null;
   if (route.status !== 'activa') {
@@ -200,10 +232,13 @@ export async function finishRoute(id, currentUser) {
     throw error;
   }
 
-  await pool.execute(
-    `UPDATE delivery_routes SET status = 'finalizada' WHERE id = :id`,
-    { id }
-  );
+  await withTransaction(async (connection) => {
+    await connection.execute(
+      `UPDATE delivery_routes SET status = 'finalizada' WHERE id = :id`,
+      { id }
+    );
+    await recordEvent({ routeId: id, type: 'ruta_finalizada', actor, after: { route_name: route.name } }, connection);
+  });
 
   return getRoute(id);
 }
@@ -247,16 +282,24 @@ export async function claimRoute(id, currentUser) {
       throw error;
     }
 
-    await pool.execute(
-      `UPDATE delivery_routes SET driver_id = :driverId WHERE id = :id`,
-      { driverId: currentUser.id, id }
-    );
+    await withTransaction(async (connection) => {
+      await connection.execute(
+        `UPDATE delivery_routes SET driver_id = :driverId WHERE id = :id`,
+        { driverId: currentUser.id, id }
+      );
+      await recordEvent({
+        routeId: id,
+        type: 'ruta_tomada',
+        actor: actorFromUser(currentUser),
+        after: { driver_id: currentUser.id, driver_name: currentUser.name || null, route_name: route.name }
+      }, connection);
+    });
   }
 
   return getRoute(id);
 }
 
-export async function addStopsToRoute(routeId, orderIds) {
+export async function addStopsToRoute(routeId, orderIds, actor = SYSTEM_ACTOR) {
   const route = await getRoute(routeId);
   if (!route) return null;
   if (!['borrador', 'activa'].includes(route.status)) {
@@ -314,12 +357,31 @@ export async function addStopsToRoute(routeId, orderIds) {
          VALUES (:routeId, :orderId, :stopOrder, :status)`,
         { routeId, orderId: order.id, stopOrder: nextOrder, status: isActive ? 'en_camino' : 'pendiente' }
       );
+      await recordEvent({
+        orderId: order.id,
+        routeId,
+        type: 'agregado_a_ruta',
+        actor,
+        after: { route_name: route.name, stop_order: nextOrder }
+      }, connection);
       nextOrder += 1;
       if (isActive) {
         await connection.execute(
           `UPDATE orders SET status = 'en_camino' WHERE id = :id AND status IN ('pendiente','no_entregado')`,
           { id: order.id }
         );
+        await connection.execute(
+          `UPDATE orders SET requires_system_entry = IF(payment_status = 'cobrado', 0, 1) WHERE id = :id`,
+          { id: order.id }
+        );
+        // La ruta ya salio: el pedido sale junto con ella.
+        await recordEvent({
+          orderId: order.id,
+          routeId,
+          type: 'salio_en_ruta',
+          actor,
+          after: { route_name: route.name, stop_order: nextOrder - 1 }
+        }, connection);
       }
     }
   });
@@ -352,7 +414,7 @@ export async function reorderStops(routeId, stopIds) {
 }
 
 // Sacar una parada de una ruta borrador. El pedido vuelve al panel.
-export async function removeStop(routeId, stopId) {
+export async function removeStop(routeId, stopId, actor = SYSTEM_ACTOR) {
   const route = await getRoute(routeId);
   if (!route) return null;
   if (route.status !== 'borrador') {
@@ -374,6 +436,13 @@ export async function removeStop(routeId, stopId) {
       'DELETE FROM route_stops WHERE id = :stopId AND route_id = :routeId',
       { stopId, routeId }
     );
+    await recordEvent({
+      orderId: target.order_id,
+      routeId,
+      type: 'quitado_de_ruta',
+      actor,
+      before: { route_name: route.name, stop_order: target.stop_order }
+    }, connection);
 
     // Re-numerar el resto de las paradas para que queden 1, 2, 3...
     const [remaining] = await connection.execute(
@@ -391,7 +460,7 @@ export async function removeStop(routeId, stopId) {
   return getRoute(routeId);
 }
 
-export async function deleteRoute(routeId) {
+export async function deleteRoute(routeId, actor = SYSTEM_ACTOR) {
   const route = await getRoute(routeId);
   if (!route) return false;
   if (route.status !== 'borrador') {
@@ -399,7 +468,15 @@ export async function deleteRoute(routeId) {
     error.status = 400;
     throw error;
   }
-  await pool.execute('DELETE FROM delivery_routes WHERE id = :id', { id: routeId });
+  await withTransaction(async (connection) => {
+    await recordEvent({
+      routeId,
+      type: 'ruta_eliminada',
+      actor,
+      before: { route_name: route.name, order_ids: route.stops.map((s) => s.order_id) }
+    }, connection);
+    await connection.execute('DELETE FROM delivery_routes WHERE id = :id', { id: routeId });
+  });
   return true;
 }
 
@@ -431,6 +508,12 @@ export async function updateStop(routeId, stopId, payload, currentUser) {
     }
   }
 
+  const [stopRows] = await pool.execute(
+    'SELECT order_id, status FROM route_stops WHERE id = :stopId AND route_id = :routeId',
+    { stopId, routeId }
+  );
+  const previousStop = stopRows[0];
+
   await withTransaction(async (connection) => {
     await connection.execute(
       `UPDATE route_stops
@@ -452,6 +535,18 @@ export async function updateStop(routeId, stopId, payload, currentUser) {
          WHERE rs.id = :stopId AND rs.route_id = :routeId`,
         { orderStatus, stopId, routeId }
       );
+    }
+
+    if (previousStop && previousStop.status !== status) {
+      await recordEvent({
+        orderId: previousStop.order_id,
+        routeId,
+        type: ['entregado', 'no_entregado', 'faltan_productos'].includes(status) ? status : 'estado_parada',
+        actor: actorFromUser(currentUser),
+        before: { stop_status: previousStop.status },
+        after: { stop_status: status },
+        note: payload.problem_note ? String(payload.problem_note).slice(0, 500) : null
+      }, connection);
     }
   });
 

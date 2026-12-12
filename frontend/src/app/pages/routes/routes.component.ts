@@ -12,7 +12,7 @@ import { ApiService } from '../../core/api.service';
       <header class="head">
         <div>
           <h1>Rutas</h1>
-          <p>Operación en curso. El historial guarda las finalizadas y canceladas.</p>
+          <p>Operación en curso y rutas que esperan el cierre de caja. Las cerradas quedan en Informes.</p>
         </div>
         <button class="ghost" (click)="load()" title="Actualizar">↻</button>
       </header>
@@ -23,7 +23,7 @@ import { ApiService } from '../../core/api.service';
         <div class="info">
           <div class="row1">
             <strong>{{ r.name }}</strong>
-            <span class="pill" [class.activa]="r.status === 'activa'" [class.borrador]="r.status === 'borrador'">
+            <span class="pill" [class.activa]="r.status === 'activa'" [class.borrador]="r.status === 'borrador'" [class.cierre]="r.status === 'finalizada'">
               {{ statusLabel(r.status) }}
             </span>
           </div>
@@ -83,6 +83,8 @@ import { ApiService } from '../../core/api.service';
     }
     .pill.activa { color: var(--st-en_camino); background: rgba(56,189,248,.10); }
     .pill.borrador { color: var(--st-pendiente); background: rgba(245,158,11,.10); }
+    .pill.cierre { color: var(--naranja); background: rgba(245,158,11,.10); }
+    .ruta[data-status="finalizada"] { border-left: 3px solid var(--naranja); }
     .acciones { display: flex; gap: 6px; }
     .open {
       background: var(--rojo); color: #fff;
@@ -110,10 +112,12 @@ export class RoutesComponent implements OnInit {
   ngOnInit() { this.load(); }
 
   load() {
-    // Traigo borrador + activa (2 requests porque el filtro de status es exacto).
+    // Traigo borrador + activa + finalizadas sin cierre (el filtro de status es exacto).
     this.api.listRoutes({ status: 'borrador' }).subscribe((b) => {
       this.api.listRoutes({ status: 'activa' }).subscribe((a) => {
-        this.routes.set([...b, ...a]);
+        this.api.listRoutes({ status: 'finalizada' }).subscribe((f) => {
+          this.routes.set([...f.filter((r) => !r.closed_at), ...b, ...a]);
+        });
       });
     });
   }
@@ -128,6 +132,6 @@ export class RoutesComponent implements OnInit {
   }
 
   statusLabel(s: string) {
-    return s === 'borrador' ? 'Preparada' : s === 'activa' ? 'En camioneta' : s;
+    return s === 'borrador' ? 'Preparada' : s === 'activa' ? 'En camioneta' : s === 'finalizada' ? 'Falta cierre de caja' : s;
   }
 }

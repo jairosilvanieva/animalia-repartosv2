@@ -75,6 +75,42 @@ export class ApiService {
     return this.http.patch<Order>(`${this.baseUrl}/orders/${id}`, payload);
   }
 
+  markSystemEntry(orderId: number) {
+    return this.http.post<Order>(`${this.baseUrl}/orders/${orderId}/system-entry`, {});
+  }
+
+  unmarkSystemEntry(orderId: number) {
+    return this.http.delete<Order>(`${this.baseUrl}/orders/${orderId}/system-entry`);
+  }
+
+  closeRoute(routeId: number) {
+    return this.http.post<any>(`${this.baseUrl}/routes/${routeId}/close`, {});
+  }
+
+  reportOrders(filters: Record<string, string>) {
+    return this.http.get<any[]>(`${this.baseUrl}/reports/orders`, { params: this.reportParams(filters) });
+  }
+
+  reportOptions() {
+    return this.http.get<{ drivers: any[]; paymentMethods: string[] }>(`${this.baseUrl}/reports/options`);
+  }
+
+  reportHistory(orderId: number) {
+    return this.http.get<any[]>(`${this.baseUrl}/reports/orders/${orderId}/history`);
+  }
+
+  downloadReport(kind: 'orders' | 'history', filters: Record<string, string>) {
+    return this.http.get(`${this.baseUrl}/reports/${kind}.csv`, { params: this.reportParams(filters), responseType: 'blob' });
+  }
+
+  private reportParams(filters: Record<string, string>) {
+    let params = new HttpParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value) params = params.set(key, value);
+    });
+    return params;
+  }
+
   createRoute(payload: { route_date: string; order_ids: number[]; name?: string }) {
     return this.http.post<any>(`${this.baseUrl}/routes`, payload);
   }

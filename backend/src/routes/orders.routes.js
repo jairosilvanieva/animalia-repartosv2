@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { allowRoles, authenticate, authenticateInternalApi } from '../middleware/auth.js';
 import { createManualOrder, createWooCommerceOrder, getOrder, listOrders, updateOrder } from '../services/orderService.js';
+import { markSystemEntry, unmarkSystemEntry } from '../services/systemEntryService.js';
+import { actorFromUser } from '../services/auditService.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
 const router = Router();
@@ -64,7 +66,7 @@ router.post('/manual', authenticate, allowRoles(...STAFF), asyncHandler(async (r
   const input = manualOrderSchema.parse(req.body);
   // Si el usuario tiene store_id (operador de local), lo usamos aunque el payload traiga otro.
   if (req.user?.store_id) input.store_id = req.user.store_id;
-  res.status(201).json(await createManualOrder(input));
+  res.status(201).json(await createManualOrder(input, actorFromUser(req.user)));
 }));
 
 router.post('/from-woocommerce', authenticateInternalApi, asyncHandler(async (req, res) => {
@@ -102,8 +104,20 @@ router.get('/:id', authenticate, allowRoles(...STAFF), asyncHandler(async (req, 
   return res.json(order);
 }));
 
+router.post('/:id/system-entry', authenticate, allowRoles(...STAFF), asyncHandler(async (req, res) => {
+  const order = await markSystemEntry(Number(req.params.id), req.user);
+  if (!order) return res.status(404).json({ error: 'Pedido no encontrado.' });
+  return res.json(order);
+}));
+
+router.delete('/:id/system-entry', authenticate, allowRoles(...STAFF), asyncHandler(async (req, res) => {
+  const order = await unmarkSystemEntry(Number(req.params.id), req.user);
+  if (!order) return res.status(404).json({ error: 'Pedido no encontrado.' });
+  return res.json(order);
+}));
+
 router.patch('/:id', authenticate, allowRoles(...STAFF), asyncHandler(async (req, res) => {
-  const order = await updateOrder(Number(req.params.id), req.body);
+  const order = await updateOrder(Number(req.params.id), req.body, actorFromUser(req.user));
   if (!order) return res.status(404).json({ error: 'Pedido no encontrado.' });
   return res.json(order);
 }));

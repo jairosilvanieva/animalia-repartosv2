@@ -8,6 +8,8 @@ export const env = {
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:4200',
   jwtSecret: process.env.JWT_SECRET || 'dev-secret',
   internalApiKey: process.env.INTERNAL_API_KEY || 'dev-api-key',
+  // API de solo lectura (/api/lectura). Sin clave configurada queda deshabilitada.
+  readApiKey: process.env.READ_API_KEY || '',
   orsApiKey: process.env.ORS_API_KEY || '',
   db: {
     host: process.env.DB_HOST || 'localhost',
@@ -15,6 +17,14 @@ export const env = {
     user: process.env.DB_USER || 'root',
     password: process.env.DB_PASSWORD || '',
     database: process.env.DB_NAME || 'animalia_repartos'
+  },
+  // Panel de horarios: consulta de solo lectura de quien esta de cajero (para auditoria).
+  // Si falta la URL o la clave, el responsable queda como "sin_dato" y no se frena nada.
+  panel: {
+    baseUrl: (process.env.PANEL_URL || '').replace(/\/$/, ''),
+    cajaApiKey: process.env.PANEL_CAJA_API_KEY || '',
+    cajaSede: process.env.PANEL_CAJA_SEDE || 'Sarmiento',
+    timeoutMs: Number(process.env.PANEL_TIMEOUT_MS || 2500)
   },
   // Integracion WhatsApp via Aoki (Reminder API Service).
   // Si falta apiKey o templateName, la notificacion se saltea (no rompe nada).

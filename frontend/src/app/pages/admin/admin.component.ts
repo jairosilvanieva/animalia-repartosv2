@@ -586,11 +586,8 @@ export class AdminComponent implements OnInit, OnDestroy {
   paymentMethods = PAYMENT_METHODS;
   quickFilters = [
     { label: 'Todos', value: 'todos' },
-    { label: 'Activos', value: '' },
-    { label: 'Pendientes', value: 'pendiente' },
+    { label: 'Pendiente de reparto', value: 'pendiente_reparto' },
     { label: 'En camino', value: 'en_camino' },
-    { label: 'No entregados', value: 'no_entregado' },
-    { label: 'Faltan productos', value: 'faltan_productos' },
     { label: 'Finalizados', value: 'finalizados' }
   ];
   editStatuses = [
@@ -787,12 +784,14 @@ export class AdminComponent implements OnInit, OnDestroy {
     const newVal = !order.facturado;
     // Update optimistically
     (order as any).facturado = newVal;
-    this.api.updateOrder(order.id, { facturado: newVal }).subscribe({
+    // "Fact." = pasado a sistema: queda registrado quien lo marco y cuando.
+    const request = newVal ? this.api.markSystemEntry(order.id) : this.api.unmarkSystemEntry(order.id);
+    request.subscribe({
       next: () => { /* mantener el optimista */ },
-      error: () => {
+      error: (e) => {
         // Revertir si falla
         (order as any).facturado = !newVal;
-        this.message.set('No se pudo actualizar Facturado.');
+        this.message.set(e.error?.error || 'No se pudo actualizar "pasado a sistema".');
       }
     });
   }
