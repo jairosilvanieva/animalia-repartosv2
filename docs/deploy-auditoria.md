@@ -125,13 +125,14 @@ Instala, compila, enciende la app nueva aparte y recién ahí cambia en nginx el
 bash /var/www/animalia-repartos/deploy/volver-angular.sh
 ```
 
-## 8. WooCommerce: mandar el SKU
+## 8. WooCommerce: snippets nuevos y cambio de clave
 
-En el snippet que está activo en WordPress, agregar el `sku` en la línea de productos:
+Con la app ya publicada y los pedidos entrando con los snippets actuales:
 
-```php
-$productos[] = ['sku'=>$item->get_product() ? $item->get_product()->get_sku() : '','nombre'=>$item->get_name(),'cantidad'=>$item->get_quantity(),'precio_unitario'=>$order->get_item_subtotal($item,false),'total'=>$item->get_total()];
-```
+1. En el servidor: `bash /var/www/animalia-repartos/deploy/cambiar-clave.sh` (muestra la clave nueva; la anterior sigue sirviendo).
+2. En WordPress, reemplazar cada snippet por `docs/woocommerce-nuevo-reparto.php` y `docs/woocommerce-nuevo-retiros.php`, pegando la clave en `CLAVE_AQUI`.
+3. Un pedido de prueba de cada uno: tienen que entrar, con el código del producto.
+4. Dar de baja la anterior: `bash /var/www/animalia-repartos/deploy/cambiar-clave.sh cerrar`.
 
 ## Volver atrás
 

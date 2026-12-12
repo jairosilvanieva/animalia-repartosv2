@@ -8,6 +8,8 @@ export const env = {
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:4200',
   jwtSecret: process.env.JWT_SECRET || 'dev-secret',
   internalApiKey: process.env.INTERNAL_API_KEY || 'dev-api-key',
+  // Solo mientras se cambia la clave en WooCommerce: la anterior sigue sirviendo.
+  internalApiKeyPrevious: process.env.INTERNAL_API_KEY_ANTERIOR || '',
   // API de solo lectura (/api/lectura). Sin clave configurada queda deshabilitada.
   readApiKey: process.env.READ_API_KEY || '',
   // Retiros: no se puede marcar "Retirado" sin pasar a sistema. Con 'no' se desactiva

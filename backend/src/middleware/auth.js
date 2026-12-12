@@ -30,7 +30,7 @@ export function authenticateInternalApi(req, res, next) {
   const header = req.get('authorization') || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
 
-  if (token !== env.internalApiKey) {
+  if (!token || ![env.internalApiKey, env.internalApiKeyPrevious].includes(token)) {
     return res.status(401).json({ error: 'API key interna invalida.' });
   }
 
