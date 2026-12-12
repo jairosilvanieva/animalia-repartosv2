@@ -15,6 +15,14 @@ const STAFF_LINKS = [
   { href: "/retiros", label: "Retiros" },
 ];
 
+// Dentro de Retiros el menú sigue el mismo orden que el de Repartos.
+const PICKUP_LINKS = [
+  { href: "/retiros", label: "Pedidos" },
+  { href: "/retiros/cargar", label: "Carga manual" },
+  { href: "/retiros/informes", label: "Informes" },
+  { href: "/repartos", label: "Ir a Repartos" },
+];
+
 export function Shell({ children }: { children: React.ReactNode }) {
   const user = useUser();
   const pathname = usePathname();
@@ -38,10 +46,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
   if (!user || redirect) return null;
   if (printing) return <main>{children}</main>;
 
+  const inPickups = pathname.startsWith("/retiros");
   const links = [
-    ...(isStaff(user) ? STAFF_LINKS : []),
+    ...(isStaff(user) ? (inPickups ? PICKUP_LINKS : STAFF_LINKS) : []),
     ...(user.role === "administrador" ? [{ href: "/usuarios", label: "Usuarios" }] : []),
-    { href: "/chofer", label: "Vista chofer" },
+    ...(inPickups ? [] : [{ href: "/chofer", label: "Vista chofer" }]),
   ];
 
   return (
@@ -56,7 +65,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               href={link.href}
               className={cn(
                 "rounded-md px-3 py-1.5 text-ink-2 hover:bg-panel-2 hover:text-ink",
-                pathname.startsWith(link.href) && "bg-panel-2 text-ink",
+                (link.href === "/retiros" ? pathname === link.href : pathname.startsWith(link.href)) && "bg-panel-2 text-ink",
               )}
             >
               {link.label}

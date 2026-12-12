@@ -1,11 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { ClipboardPaste, Plus, Printer, Trash2, X } from "lucide-react";
+import { Plus, Printer, Trash2, X } from "lucide-react";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { api, ApiError, type Order } from "@/lib/api";
 import { orderNumber, orderTotal, PAYMENT_METHODS } from "@/lib/orders";
-import { parsePaste } from "@/lib/paste";
 import { PICKUP_STATUSES, PICKUP_STORES } from "@/lib/pickups";
 import { cn } from "@/lib/utils";
 
@@ -14,28 +13,26 @@ type Row = { key: number; product_name: string; product_code?: string | null; qu
 let rowKey = 0;
 const emptyRow = (): Row => ({ key: ++rowKey, product_name: "", quantity: 1 });
 
-// Sin `order` es una carga nueva.
-export function PickupDrawer({ order, onClose, onSaved }: { order: Order | null; onClose: () => void; onSaved: () => void }) {
+export function PickupDrawer({ order, onClose, onSaved }: { order: Order; onClose: () => void; onSaved: () => void }) {
   const [form, setForm] = useState({
-    status: order?.status ?? "pendiente",
-    store_id: order?.store_id ?? (null as number | null),
-    scheduled_delivery_date: order?.scheduled_delivery_date?.slice(0, 10) || new Date().toISOString().slice(0, 10),
-    customer_name: order?.customer_name ?? "",
-    phone: order?.phone ?? "",
-    dni: order?.dni ?? "",
-    payment_method: order?.payment_method ?? "",
+    status: order.status ?? "pendiente",
+    store_id: order.store_id ?? (null as number | null),
+    scheduled_delivery_date: order.scheduled_delivery_date?.slice(0, 10) || new Date().toISOString().slice(0, 10),
+    customer_name: order.customer_name ?? "",
+    phone: order.phone ?? "",
+    dni: order.dni ?? "",
+    payment_method: order.payment_method ?? "",
     total: order ? orderTotal(order) : 0,
-    paid: order?.payment_status === "cobrado",
-    internal_notes: order?.internal_notes ?? "",
+    paid: order.payment_status === "cobrado",
+    internal_notes: order.internal_notes ?? "",
   });
   const [rows, setRows] = useState<Row[]>(() =>
-    order?.items?.length
+    order.items?.length
       ? order.items.map((item) => ({ key: ++rowKey, product_name: item.product_name, product_code: item.product_code, quantity: Number(item.quantity || 1) }))
       : [emptyRow()],
   );
-  const [paste, setPaste] = useState("");
-  const [pasteMessage, setPasteMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  const [entered, setEntered] = useState(Boolean(order.facturado));
   const [error, setError] = useState("");
 
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
@@ -43,30 +40,21 @@ export function PickupDrawer({ order, onClose, onSaved }: { order: Order | null;
   const setRow = (key: number, changes: Partial<Row>) =>
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...changes } : row)));
 
-  // Completa el formulario con el mensaje de WhatsApp. No guarda.
-  function autocomplete() {
-    if (!paste.trim()) return setPasteMessage("Pegá primero el pedido de WhatsApp.");
-    const data = parsePaste(paste);
-    setForm((current) => ({
-      ...current,
-      customer_name: data.cliente ?? current.customer_name,
-      phone: data.telefono ?? current.phone,
-      dni: data.dni ?? current.dni,
-      store_id: data.store_id ?? current.store_id,
-      payment_method: data.forma_pago ?? current.payment_method,
-      total: data.total ?? current.total,
-      internal_notes: data.observaciones ?? current.internal_notes,
-      scheduled_delivery_date: data.fecha_reparto ?? current.scheduled_delivery_date,
-    }));
-    if (data.productos.length) setRows(data.productos.map((product) => ({ ...emptyRow(), ...product })));
-    const count = data.productos.length;
-    setPasteMessage(
-      data.store_id
-        ? `Listo: ${count} producto(s). Revisá los campos y tocá Guardar.`
-        : data.domicilio || /env[ií]o a domicilio/i.test(paste)
-          ? "Parece un ENVÍO a domicilio: cargalo en Carga manual."
-          : `Cargué ${count} producto(s), pero no detecté la sucursal. Elegila a mano.`,
-    );
+  // Se guarda en el momento, igual que la casilla de la tabla.
+  async function toggleSystem() {
+    setError("");
+    try {
+      await api(`/orders/${order.id}/system-entry`, { method: entered ? "DELETE" : "POST" });
+      setEntered(!entered);
+    } catch (problem) {
+      setError(problem instanceof ApiError ? problem.message : "No se pudo actualizar el sistema.");
+    }
+  }
+
+  function chooseStatus(status: string) {
+    if (status === "entregado" && !entered && !form.paid) return setError("Primero pasalo a sistema: después se puede marcar como retirado.");
+    setError("");
+    set("status", status);
   }
 
   async function save(event: React.FormEvent) {
@@ -80,32 +68,11 @@ export function PickupDrawer({ order, onClose, onSaved }: { order: Order | null;
       .map((row) => ({ product_name: row.product_name.trim(), quantity: Number(row.quantity || 1) }))
       .filter((row) => row.product_name);
     try {
-      if (order) {
-        const { paid, ...fields } = form;
-        await api(`/orders/${order.id}`, {
-          method: "PATCH",
-          body: { ...fields, total, amount_to_collect: paid ? 0 : total, payment_status: paid ? "cobrado" : "a_cobrar", items },
-        });
-      } else {
-        const created = await api<Order>("/orders/manual", {
-          method: "POST",
-          body: {
-            tipo: "retiro",
-            cliente: form.customer_name,
-            telefono: form.phone,
-            domicilio: "Retiro en local",
-            fecha_reparto: form.scheduled_delivery_date,
-            store_id: form.store_id,
-            forma_pago: form.payment_method,
-            total,
-            pagado: form.paid,
-            observaciones: form.internal_notes,
-            productos: items,
-          },
-        });
-        // El alta manual no recibe DNI: se guarda aparte para que no se pierda.
-        if (form.dni.trim()) await api(`/orders/${created.id}`, { method: "PATCH", body: { dni: form.dni.trim() } });
-      }
+      const { paid, ...fields } = form;
+      await api(`/orders/${order.id}`, {
+        method: "PATCH",
+        body: { ...fields, total, amount_to_collect: paid ? 0 : total, payment_status: paid ? "cobrado" : "a_cobrar", items },
+      });
       onSaved();
     } catch (problem) {
       setError(problem instanceof ApiError ? problem.message : "No se pudo guardar.");
@@ -130,45 +97,30 @@ export function PickupDrawer({ order, onClose, onSaved }: { order: Order | null;
         <form onSubmit={save} className="grid gap-5 p-6">
           <div className="flex items-start justify-between border-b border-line pb-4">
             <div>
-              <p className="text-[11px] font-semibold tracking-wider text-muted uppercase">{order ? `Pedido ${orderNumber(order)}` : "Nuevo retiro"}</p>
-              <DialogTitle className="text-lg font-bold">{order ? "Editar retiro" : "Carga manual"}</DialogTitle>
+              <p className="text-[11px] font-semibold tracking-wider text-muted uppercase">Pedido {orderNumber(order)}</p>
+              <DialogTitle className="text-lg font-bold">Editar retiro</DialogTitle>
             </div>
             <button type="button" className="btn btn-ghost p-2" onClick={onClose} aria-label="Cerrar"><X size={16} /></button>
           </div>
 
-          {!order && (
-            <div className="grid gap-2 rounded-lg border border-brand/50 bg-brand/10 p-3">
-              <p className="flex items-center gap-2 text-sm font-bold"><ClipboardPaste size={15} /> Pegar pedido de WhatsApp</p>
-              <textarea
-                className="field-input text-xs"
-                rows={6}
-                value={paste}
-                onChange={(e) => setPaste(e.target.value)}
-                placeholder={"Nombre: ...\nTeléfono: ...\nRetira en Suc ...\nForma de pago / promoción:\n...\nProductos:\n..."}
-              />
-              <div className="flex flex-wrap items-center gap-2">
-                <button type="button" className="btn" onClick={autocomplete}>Autocompletar</button>
-                <button type="button" className="btn btn-ghost" onClick={() => { setPaste(""); setPasteMessage(""); }}>Limpiar</button>
-                {pasteMessage && <span className="text-xs font-semibold text-warn">{pasteMessage}</span>}
-              </div>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {Object.entries(PICKUP_STATUSES).map(([value, status]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={form.status === value}
+                className={cn("cursor-pointer rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-2", form.status === value && status.className)}
+                onClick={() => chooseStatus(value)}
+              >
+                {status.label}
+              </button>
+            ))}
+            <button type="button" className={cn("btn ml-auto py-1 text-xs", entered && "btn-ghost text-ok")} onClick={toggleSystem}>
+              {entered ? "✓ Pasado a sistema" : "Pasar a sistema"}
+            </button>
+          </div>
 
-          {order && (
-            <div className="flex flex-wrap gap-2">
-              {Object.entries(PICKUP_STATUSES).map(([value, status]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={form.status === value}
-                  className={cn("cursor-pointer rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-2", form.status === value && status.className)}
-                  onClick={() => set("status", value)}
-                >
-                  {status.label}
-                </button>
-              ))}
-            </div>
-          )}
+          {error && <p className="rounded-lg border border-brand/40 bg-brand/10 px-3 py-2 text-sm" role="alert">{error}</p>}
 
           <section className="grid gap-3 sm:grid-cols-2">
             <label className="label">
@@ -186,7 +138,7 @@ export function PickupDrawer({ order, onClose, onSaved }: { order: Order | null;
             {text("Teléfono", "phone")}
             {text("DNI", "dni")}
           </section>
-          {order && form.phone && <a className="btn btn-ghost justify-self-start" href={`tel:${form.phone}`}>Llamar</a>}
+          {form.phone && <a className="btn btn-ghost justify-self-start" href={`tel:${form.phone}`}>Llamar</a>}
 
           <section className="grid gap-3 sm:grid-cols-2">
             <label className="label">
@@ -221,7 +173,7 @@ export function PickupDrawer({ order, onClose, onSaved }: { order: Order | null;
             <button type="button" className="btn btn-ghost justify-self-start" onClick={() => setRows([...rows, emptyRow()])}><Plus size={15} /> Agregar producto</button>
           </section>
 
-          {order?.customer_note && (
+          {order.customer_note && (
             <div className="rounded-lg border border-warn/30 bg-warn/10 p-3 text-sm whitespace-pre-wrap">💬 {order.customer_note}</div>
           )}
           <label className="label">
@@ -229,10 +181,9 @@ export function PickupDrawer({ order, onClose, onSaved }: { order: Order | null;
             <textarea className="field-input" rows={3} value={form.internal_notes} onChange={(e) => set("internal_notes", e.target.value)} />
           </label>
 
-          {error && <p className="text-sm text-brand" role="alert">{error}</p>}
           <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-line bg-panel py-3">
             <button className="btn" disabled={saving}>{saving ? "Guardando…" : "Guardar cambios"}</button>
-            {order && <a className="btn btn-ghost" href={`/imprimir/pedido/${order.id}`} target="_blank" rel="noopener"><Printer size={14} /> Imprimir</a>}
+            <a className="btn btn-ghost" href={`/imprimir/pedido/${order.id}`} target="_blank" rel="noopener"><Printer size={14} /> Imprimir</a>
             <button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button>
           </div>
         </form>

@@ -6,6 +6,8 @@ export type ReportOrder = {
   delivery_date?: string;
   customer_name: string;
   address: string;
+  store_name?: string | null;
+  store_id?: number | null;
   phone?: string | null;
   items: { product_code?: string | null; product_name: string; quantity: number; unit_price: number }[];
   total: number | string;
