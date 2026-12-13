@@ -55,7 +55,16 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }, [redirect, router]);
 
   if (inLogin) return <main>{children}</main>;
-  if (!user || redirect) return null;
+  // Se dibuja con el HTML, antes de que termine de bajar el código.
+  if (!user || redirect) {
+    return (
+      <main className="grid min-h-dvh place-content-center justify-items-center gap-3">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo-animalia.webp" alt="Animalia" width={208} height={208} />
+        <p className="animate-pulse text-muted">Cargando…</p>
+      </main>
+    );
+  }
   if (printing) return <main>{children}</main>;
 
   const inPickups = pathname.startsWith("/retiros");
