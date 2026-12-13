@@ -2,6 +2,7 @@ import { pool, withTransaction } from '../config/db.js';
 import { env } from '../config/env.js';
 import { SYSTEM_ACTOR, diffFields, nowArgentina, recordEvent } from './auditService.js';
 import { withProductCodes } from './productService.js';
+import { webDeliveryDate } from './deliveryDate.js';
 
 const AUTO_ENTRY_NAME = 'Automático (entró pago)';
 
@@ -197,7 +198,7 @@ export async function createWooCommerceOrder(payload) {
     woocommerce_order_id: payload.order_id,
     order_number: payload.order_number,
     order_date: payload.fecha || new Date(),
-    scheduled_delivery_date: payload.fecha_reparto || today(),
+    scheduled_delivery_date: tipo === 'reparto' ? webDeliveryDate(payload.fecha_reparto) : payload.fecha_reparto || today(),
     customer_name: payload.nombre_cliente,
     phone: payload.telefono,
     dni: payload.dni,
